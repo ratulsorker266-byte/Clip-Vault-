@@ -49,12 +49,15 @@ async function startServer() {
       const upstream = await safeFetch(rawUrl, {
         signal: AbortSignal.timeout(8000),
         headers: {
-          'User-Agent': 'Mozilla/5.0 (compatible; ClipVault/1.0)',
+          'User-Agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+          Accept: 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
         },
       });
 
       const contentType = (upstream.headers.get('content-type') || '').toLowerCase();
       if (!upstream.ok || !contentType.startsWith('image/')) {
+        void upstream.body?.cancel();
         res.status(404).end();
         return;
       }
@@ -80,7 +83,9 @@ async function startServer() {
       const upstream = await safeFetch(rawUrl, {
         signal: AbortSignal.timeout(15000),
         headers: {
-          'User-Agent': 'Mozilla/5.0 (compatible; ClipVault/1.0)',
+          'User-Agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+          Accept: '*/*',
           ...(rangeHeader ? { Range: rangeHeader } : {}),
         },
       });

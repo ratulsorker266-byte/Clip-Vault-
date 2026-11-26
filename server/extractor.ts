@@ -12,8 +12,35 @@ const execFileAsync = promisify(execFile);
 const BIN_DIR = '/tmp/clipvault-bin';
 const YTDLP_PATH = path.join(BIN_DIR, 'yt-dlp');
 const DOWNLOAD_ROOT = '/tmp/clipvault-downloads';
+const BROWSER_USER_AGENT =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
 let ytDlpEnsurePromise: Promise<string> | null = null;
+
+// Clean up orphaned temporary job directories from previous server runs
+void (async () => {
+  try {
+    const entries = await fsp.readdir(DOWNLOAD_ROOT, { withFileTypes: true });
+    const now = Date.now();
+    await Promise.all(
+      entries
+        .filter((entry) => entry.isDirectory())
+        .map(async (entry) => {
+          const fullPath = path.join(DOWNLOAD_ROOT, entry.name);
+          try {
+            const stat = await fsp.stat(fullPath);
+            if (now - stat.mtimeMs > 30 * 60 * 1000) {
+              await fsp.rm(fullPath, { recursive: true, force: true });
+            }
+          } catch {
+            // Ignore cleanup errors
+          }
+        }),
+    );
+  } catch {
+    // Directory may not exist yet
+  }
+})();
 
 export interface QualityOption {
   id: string;
@@ -177,19 +204,24 @@ interface ProbeSummary {
 
 async function probeMediaWithFfprobe(mediaUrl: string): Promise<ProbeSummary | null> {
   try {
-    const { stdout } = await execFileAsync(
-      'ffprobe',
-      [
-        '-v',
-        'quiet',
-        '-print_format',
-        'json',
-        '-show_format',
-        '-show_streams',
-        mediaUrl,
-      ],
-      { timeout: 10000, maxBuffer: 2 * 1024 * 1024 },
+    const args: string[] = [];
+    if (mediaUrl.startsWith('http://') || mediaUrl.startsWith('https://')) {
+      args.push('-user_agent', BROWSER_USER_AGENT);
+    }
+    args.push(
+      '-v',
+      'quiet',
+      '-print_format',
+      'json',
+      '-show_format',
+      '-show_streams',
+      mediaUrl,
     );
+
+    const { stdout } = await execFileAsync('ffprobe', args, {
+      timeout: 12000,
+      maxBuffer: 2 * 1024 * 1024,
+    });
 
     const parsed = JSON.parse(stdout) as {
       streams?: Array<{
@@ -368,21 +400,25 @@ async function tryDirectMediaInspect(parsedUrl: URL): Promise<VideoInspectResult
       method: 'HEAD',
       signal: controller.signal,
       headers: {
-        'User-Agent': 'Mozilla/5.0 (compatible; ClipVault/1.0)',
+        'User-Agent': BROWSER_USER_AGENT,
+        Accept: '*/*',
       },
     });
 
-    if (res.status === 403 || res.status === 405) {
+    if (res.status === 400 || res.status === 403 || res.status === 405 || res.status === 501) {
+      void res.body?.cancel();
       res = await safeFetch(parsedUrl.toString(), {
         method: 'GET',
         signal: controller.signal,
         headers: {
-          'User-Agent': 'Mozilla/5.0 (compatible; ClipVault/1.0)',
+          'User-Agent': BROWSER_USER_AGENT,
+          Accept: '*/*',
           Range: 'bytes=0-0',
         },
       });
     }
     clearTimeout(timer);
+    void res.body?.cancel();
 
     const contentType = (res.headers.get('content-type') || '').toLowerCase();
     const isHlsContentType =
@@ -405,7 +441,7 @@ async function tryDirectMediaInspect(parsedUrl: URL): Promise<VideoInspectResult
         filesizeBytes = Number.parseInt(totalMatch[1], 10);
       }
     }
-    if (!filesizeBytes) {
+    if (!filesizeBytes && res.status !== 206) {
       const contentLengthHeader = res.headers.get('content-length');
       filesizeBytes = contentLengthHeader ? Number.parseInt(contentLengthHeader, 10) : null;
     }
@@ -477,6 +513,7 @@ interface YtDlpInfo {
   thumbnail?: string;
   webpage_url?: string;
   formats?: YtDlpFormat[];
+  entries?: YtDlpInfo[];
   filesize?: number;
   filesize_approx?: number;
   ext?: string;
@@ -503,7 +540,7 @@ function buildQualityOptionsFromYtDlp(info: YtDlpInfo): QualityOption[] {
   const bestAudioSize = estimateSize(bestAudio) || 0;
 
   const videoStreams = formats.filter(
-    (f) => f.vcodec && f.vcodec !== 'none' && typeof f.height === 'number' && f.height > 0,
+    (f) => f.vcodec !== 'none' && typeof f.height === 'number' && f.height > 0,
   );
   const heightsMap = new Map<number, YtDlpFormat>();
 
@@ -763,9 +800,12 @@ async function tryHtmlFallbackInspect(parsedUrl: URL): Promise<VideoInspectResul
 }
 
 function getYtDlpBaseArgs(): string[] {
-  const args: string[] = [];
+  const args: string[] = ['--user-agent', BROWSER_USER_AGENT, '--geo-bypass'];
   if (fs.existsSync('/usr/local/bin/node')) {
     args.push('--js-runtimes', 'node:/usr/local/bin/node');
+  }
+  if (fs.existsSync('/usr/bin/ffmpeg')) {
+    args.push('--ffmpeg-location', '/usr/bin/ffmpeg');
   }
   const cookiesPath = process.env.YTDLP_COOKIES_FILE;
   if (cookiesPath && fs.existsSync(cookiesPath)) {
@@ -806,7 +846,11 @@ export async function inspectVideoUrl(rawUrl: string): Promise<VideoInspectResul
       },
     );
 
-    const info = JSON.parse(stdout) as YtDlpInfo;
+    const parsedJson = JSON.parse(stdout) as YtDlpInfo;
+    const info =
+      Array.isArray(parsedJson.entries) && parsedJson.entries.length > 0 && !parsedJson.formats?.length
+        ? parsedJson.entries[0]
+        : parsedJson;
     const qualities = buildQualityOptionsFromYtDlp(info);
 
     let safeThumb: string | null = null;
@@ -821,9 +865,9 @@ export async function inspectVideoUrl(rawUrl: string): Promise<VideoInspectResul
 
     return {
       sourceUrl: parsedUrl.toString(),
-      title: info.title?.trim() || 'Untitled Video',
+      title: info.title?.trim() || parsedJson.title?.trim() || 'Untitled Video',
       author: info.uploader?.trim() || info.channel?.trim() || parsedUrl.hostname.replace(/^www\./, ''),
-      platform: getPlatformName(parsedUrl, info.extractor_key),
+      platform: getPlatformName(parsedUrl, info.extractor_key || parsedJson.extractor_key),
       durationSeconds: typeof info.duration === 'number' ? Math.round(info.duration) : null,
       thumbnailUrl: safeThumb,
       previewVideoUrl: null,
@@ -878,8 +922,7 @@ export async function createDownloadJob(params: {
   targetHeight?: number;
   durationSeconds?: number | null;
 }): Promise<DownloadJobState> {
-  const usesDirectSource = params.strategy === 'direct' || params.strategy === 'ffmpeg';
-  const targetUrl = usesDirectSource && params.directUrl ? params.directUrl : params.url;
+  const targetUrl = params.directUrl || params.url;
   const parsedUrl = await validateExternalUrl(targetUrl);
 
   const jobId = crypto.randomUUID();
@@ -936,7 +979,8 @@ async function runDirectDownloadJob(job: InternalJob, targetUrl: string, safeFil
     const res = await safeFetch(targetUrl, {
       signal: abortController.signal,
       headers: {
-        'User-Agent': 'Mozilla/5.0 (compatible; ClipVault/1.0)',
+        'User-Agent': BROWSER_USER_AGENT,
+        Accept: '*/*',
       },
     });
 
@@ -1028,9 +1072,12 @@ async function runFfmpegTranscodeJob(
       'error',
       '-progress',
       'pipe:1',
-      '-i',
-      sourceUrl,
     ];
+
+    if (sourceUrl.startsWith('http://') || sourceUrl.startsWith('https://')) {
+      args.push('-user_agent', BROWSER_USER_AGENT);
+    }
+    args.push('-i', sourceUrl);
 
     if (isAudioOnly) {
       args.push('-vn', '-c:a', 'libmp3lame', '-q:a', '2', destPath);
@@ -1038,9 +1085,11 @@ async function runFfmpegTranscodeJob(
       const targetH = options.targetHeight || 720;
       args.push(
         '-vf',
-        `scale=-2:${targetH}`,
+        `scale='if(gt(ih,iw),${targetH},-2)':'if(gt(ih,iw),-2,${targetH})'`,
         '-c:v',
         'libx264',
+        '-pix_fmt',
+        'yuv420p',
         '-preset',
         'veryfast',
         '-crf',
@@ -1069,7 +1118,15 @@ async function runFfmpegTranscodeJob(
       const lines = stdoutBuf.split(/\r?\n/);
       stdoutBuf = lines.pop() || '';
       for (const line of lines) {
-        if (line.startsWith('out_time_us=') && durationUs && durationUs > 0) {
+        if (line.startsWith('total_size=')) {
+          const written = Number.parseInt(line.split('=')[1] || '0', 10);
+          if (Number.isFinite(written) && written > 0) {
+            job.downloadedBytes = written;
+            if (!durationUs && job.progress < 90) {
+              job.progress = Math.min(90, job.progress + 5);
+            }
+          }
+        } else if (line.startsWith('out_time_us=') && durationUs && durationUs > 0) {
           const outUs = Number.parseInt(line.split('=')[1] || '0', 10);
           if (Number.isFinite(outUs) && outUs > 0) {
             job.progress = Math.min(98, Math.round((outUs / durationUs) * 100));
@@ -1103,7 +1160,11 @@ async function runFfmpegTranscodeJob(
     }
 
     if (exitCode !== 0) {
-      throw new Error(stderrLog.trim().split('\n').pop() || 'Transcoding failed for this video.');
+      const lastErr = stderrLog.trim().split('\n').pop() || '';
+      if (isAudioOnly && lastErr.toLowerCase().includes('output file does not contain any stream')) {
+        throw new Error('This video does not contain an audio track to extract as MP3.');
+      }
+      throw new Error(lastErr || 'Transcoding failed for this video.');
     }
 
     const stat = await fsp.stat(destPath);
@@ -1138,6 +1199,12 @@ async function runYtDlpDownloadJob(
       '--no-playlist',
       '--newline',
       '--no-check-certificates',
+      '--retries',
+      '3',
+      '--fragment-retries',
+      '3',
+      '--concurrent-fragments',
+      '4',
       '--socket-timeout',
       '20',
       '-o',
@@ -1214,7 +1281,24 @@ async function runYtDlpDownloadJob(
     }
 
     const files = await fsp.readdir(job.jobDir);
-    const mediaFile = files.find((f) => !f.endsWith('.part') && !f.endsWith('.ytdl'));
+    const candidates = files.filter(
+      (f) =>
+        !f.endsWith('.part') &&
+        !f.endsWith('.ytdl') &&
+        !f.endsWith('.tmp') &&
+        !f.endsWith('.temp'),
+    );
+    let mediaFile: string | undefined;
+    let largestSize = -1;
+    for (const candidate of candidates) {
+      const candidatePath = path.join(job.jobDir, candidate);
+      if (!isPathInsideDir(candidatePath, job.jobDir)) continue;
+      const candidateStat = await fsp.stat(candidatePath);
+      if (candidateStat.isFile() && candidateStat.size > largestSize) {
+        largestSize = candidateStat.size;
+        mediaFile = candidate;
+      }
+    }
     if (!mediaFile) {
       throw new Error('Downloaded file was not created.');
     }

@@ -57,6 +57,17 @@ export const COPY = {
     formatTitle: 'Quality & Format Guide',
     formatSubtitle:
       'Streams and transcodes are delivered as standard MP4 video with synchronized AAC audio or high-bitrate MP3 tracks.',
+    statusConnecting: 'Connecting to source...',
+    statusDownloading: 'Downloading video...',
+    statusFinalizing: 'Finalizing MP4...',
+    statusSavingGallery: 'Saving to Gallery...',
+    statusProcessing: 'Processing',
+    saveToDevice: 'Save to Device',
+    renameTitle: 'Rename video',
+    saveName: 'Save',
+    noMatch: 'No saved videos match your current filter.',
+    resetFilters: 'Reset filters',
+    emptyUrlError: 'Please paste a video link first.',
   },
   bn: {
     navDownloader: 'ডাউনলোডার',
@@ -91,7 +102,7 @@ export const COPY = {
     savedConfirmSuffix: 'আপনার গ্যালারিতে যুক্ত হয়েছে।',
     galleryTitle: 'সেভড ভিডিও গ্যালারি',
     gallerySubtitle:
-      'ডাউনলোড করা প্রতিটি ভিডিও এখানে অফলাইনে সংরক্ষিত থাকে — যেকোনো সময় প্লে করুন বা ডিভাইসে সেভ করুন।',
+      'ডাউনলোড করা প্রতিটি ভিডিও এখানে অফলাইনে সংরক্ষিত থাকে — যেকোনো সময় প্লে করুন, নাম বদলান বা ডিভাইসে সেভ করুন।',
     filterAll: 'সবগুলো',
     filterHd: 'HD (720p+)',
     filterSd: 'স্ট্যান্ডার্ড',
@@ -114,5 +125,16 @@ export const COPY = {
     formatTitle: 'কোয়ালিটি ও ফরম্যাট গাইড',
     formatSubtitle:
       'প্রতিটি ভিডিও স্পষ্ট অডিও-সিঙ্ক করা MP4 অথবা হাই-বিটরেট MP3 ফরম্যাটে ডাউনলোড হয়।',
+    statusConnecting: 'সোর্সের সাথে সংযোগ হচ্ছে...',
+    statusDownloading: 'ভিডিও ডাউনলোড হচ্ছে...',
+    statusFinalizing: 'MP4 প্রস্তুত হচ্ছে...',
+    statusSavingGallery: 'গ্যালারিতে সেভ হচ্ছে...',
+    statusProcessing: 'প্রসেস হচ্ছে',
+    saveToDevice: 'ডিভাইসে সেভ',
+    renameTitle: 'নাম পরিবর্তন',
+    saveName: 'সেভ',
+    noMatch: 'আপনার সার্চ বা ফিল্টারের সাথে কোনো ভিডিও মেলেনি।',
+    resetFilters: 'ফিল্টার রিসেট',
+    emptyUrlError: 'অনুগ্রহ করে প্রথমে একটি ভিডিও লিংক পেস্ট করুন।',
   },
 } as const;
