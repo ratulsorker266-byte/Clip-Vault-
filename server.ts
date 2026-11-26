@@ -1,7 +1,6 @@
 import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
-import { createServer as createViteServer } from 'vite';
 import {
   cancelOrCleanupJob,
   createDownloadJob,
@@ -198,7 +197,12 @@ async function startServer() {
     res.json({ ok: removed });
   });
 
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'API route not found.' });
+  });
+
   if (!isProd) {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',

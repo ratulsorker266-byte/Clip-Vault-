@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { BrandLogo } from './components/BrandLogo';
 import { DownloaderWorkspace } from './components/DownloaderWorkspace';
 import { Header } from './components/Header';
 import { SupportedPlatformsSection } from './components/SupportedPlatformsSection';
@@ -125,7 +126,10 @@ export default function App() {
 
       <footer className="border-t border-slate-200 bg-white">
         <div className="mx-auto flex max-w-[1200px] flex-col sm:flex-row items-center justify-between gap-4 px-6 py-6 text-xs text-slate-500">
-          <span>ClipVault · Universal Video Downloader &amp; Offline Gallery</span>
+          <div className="inline-flex items-center gap-2 font-medium text-slate-700">
+            <BrandLogo size={20} />
+            <span>ClipVault · Universal Video Downloader &amp; Offline Gallery</span>
+          </div>
           <span>Download only content you own or have permission to save.</span>
         </div>
       </footer>

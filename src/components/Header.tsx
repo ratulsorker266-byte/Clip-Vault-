@@ -1,4 +1,5 @@
 import { COPY, type AppLocale } from '../lib/i18n';
+import { BrandLogo } from './BrandLogo';
 
 interface HeaderProps {
   savedCount: number;
@@ -24,9 +25,10 @@ export function Header({
             e.preventDefault();
             onJumpToDownloader();
           }}
-          className="font-display text-xl font-bold tracking-tight text-white whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-sky-500"
+          className="inline-flex items-center gap-2.5 font-display text-xl font-bold tracking-tight text-white whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-sky-500"
         >
-          ClipVault
+          <BrandLogo size={28} />
+          <span>ClipVault</span>
         </a>
 
         <nav
