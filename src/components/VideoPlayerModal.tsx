@@ -1,0 +1,230 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Download, Music, PictureInPicture2, RotateCcw, RotateCw, Trash2, X } from 'lucide-react';
+import { formatBytes, formatDuration, formatSavedDate } from '../lib/formatters';
+import { triggerBrowserFileDownload } from '../lib/galleryDb';
+import type { SavedVideoRecord } from '../types/video';
+
+interface VideoPlayerModalProps {
+  record: SavedVideoRecord | null;
+  onClose: () => void;
+  onDelete: (id: string) => void;
+}
+
+const SPEEDS = [0.75, 1, 1.25, 1.5, 2];
+
+export function VideoPlayerModal({ record, onClose, onDelete }: VideoPlayerModalProps) {
+  const [playbackRate, setPlaybackRate] = useState(1);
+  const mediaRef = useRef<HTMLVideoElement | HTMLAudioElement | null>(null);
+
+  const objectUrl = useMemo(() => {
+    if (!record) return null;
+    return URL.createObjectURL(record.blob);
+  }, [record]);
+
+  useEffect(() => {
+    return () => {
+      if (objectUrl) {
+        URL.revokeObjectURL(objectUrl);
+      }
+    };
+  }, [objectUrl]);
+
+  useEffect(() => {
+    if (!record) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [record, onClose]);
+
+  useEffect(() => {
+    if (mediaRef.current) {
+      mediaRef.current.playbackRate = playbackRate;
+    }
+  }, [playbackRate, objectUrl]);
+
+  if (!record || !objectUrl) return null;
+
+  const isAudio = record.height === 0 || record.mimeType.startsWith('audio/');
+  const supportsPip =
+    !isAudio && typeof document !== 'undefined' && 'pictureInPictureEnabled' in document;
+
+  const seekBy = (deltaSec: number) => {
+    if (!mediaRef.current) return;
+    const next = Math.max(0, mediaRef.current.currentTime + deltaSec);
+    mediaRef.current.currentTime = next;
+  };
+
+  const togglePictureInPicture = async () => {
+    const videoEl = mediaRef.current as HTMLVideoElement | null;
+    if (!videoEl || !supportsPip) return;
+    try {
+      if (document.pictureInPictureElement) {
+        await document.exitPictureInPicture();
+      } else if (typeof videoEl.requestPictureInPicture === 'function') {
+        await videoEl.requestPictureInPicture();
+      }
+    } catch {
+      // Ignore PiP restrictions
+    }
+  };
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={record.title}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-4 backdrop-blur-xs"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="w-full max-w-4xl overflow-hidden rounded-xl border border-slate-800 bg-slate-950 text-white shadow-2xl">
+        {/* Top Modal Bar */}
+        <div className="flex items-center justify-between gap-4 border-b border-slate-800 px-5 py-3.5">
+          <div className="min-w-0">
+            <h3 className="font-display text-base font-semibold text-white truncate">
+              {record.title}
+            </h3>
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-slate-400">
+              <span>{record.platform}</span>
+              <span aria-hidden="true">·</span>
+              <span className="font-mono">
+                {record.resolution} {record.format}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span className="font-mono tabular-nums">{formatBytes(record.fileSize)}</span>
+              {record.durationSeconds !== null && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-mono tabular-nums">
+                    {formatDuration(record.durationSeconds)}
+                  </span>
+                </>
+              )}
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close player"
+            className="rounded-lg p-2 text-slate-400 hover:bg-slate-800 hover:text-white transition-colors shrink-0"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        {/* Media Viewport */}
+        <div className="bg-black">
+          {isAudio ? (
+            <div className="flex flex-col items-center justify-center px-6 py-14">
+              <div className="flex h-20 w-20 items-center justify-center rounded-2xl border border-slate-800 bg-slate-900 text-sky-400">
+                <Music className="h-10 w-10" />
+              </div>
+              <p className="mt-4 text-sm font-medium text-slate-300">{record.filename}</p>
+              <audio
+                ref={mediaRef as React.RefObject<HTMLAudioElement>}
+                src={objectUrl}
+                controls
+                autoPlay
+                className="mt-6 w-full max-w-md"
+              />
+            </div>
+          ) : (
+            <video
+              ref={mediaRef as React.RefObject<HTMLVideoElement>}
+              src={objectUrl}
+              poster={record.thumbnailDataUrl || undefined}
+              controls
+              autoPlay
+              playsInline
+              className="aspect-video max-h-[70vh] w-full bg-black object-contain"
+            />
+          )}
+        </div>
+
+        {/* Player Controls & Export Footer */}
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-t border-slate-800 px-5 py-3.5">
+          <div className="flex flex-wrap items-center gap-3 text-xs text-slate-400">
+            <div className="inline-flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => seekBy(-10)}
+                aria-label="Rewind 10 seconds"
+                className="inline-flex items-center gap-1 rounded-md border border-slate-800 bg-slate-900 px-2 py-1 font-mono text-xs text-slate-300 hover:bg-slate-800 hover:text-white"
+              >
+                <RotateCcw className="h-3 w-3" />
+                <span>10s</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => seekBy(10)}
+                aria-label="Forward 10 seconds"
+                className="inline-flex items-center gap-1 rounded-md border border-slate-800 bg-slate-900 px-2 py-1 font-mono text-xs text-slate-300 hover:bg-slate-800 hover:text-white"
+              >
+                <span>10s</span>
+                <RotateCw className="h-3 w-3" />
+              </button>
+            </div>
+
+            <div className="inline-flex items-center gap-1 rounded-md bg-slate-900 p-0.5">
+              {SPEEDS.map((speed) => (
+                <button
+                  key={speed}
+                  type="button"
+                  onClick={() => setPlaybackRate(speed)}
+                  className={`rounded px-2 py-1 font-mono text-xs transition-colors ${
+                    playbackRate === speed
+                      ? 'bg-sky-600 text-white'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  {speed}x
+                </button>
+              ))}
+            </div>
+
+            {supportsPip && (
+              <button
+                type="button"
+                onClick={togglePictureInPicture}
+                title="Picture in Picture"
+                className="inline-flex items-center gap-1 rounded-md border border-slate-800 bg-slate-900 px-2.5 py-1 text-xs text-slate-300 hover:bg-slate-800 hover:text-white"
+              >
+                <PictureInPicture2 className="h-3.5 w-3.5" />
+                <span>PiP</span>
+              </button>
+            )}
+
+            <span className="hidden lg:inline text-slate-600">|</span>
+            <span className="hidden lg:inline">Saved {formatSavedDate(record.downloadedAt)}</span>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => triggerBrowserFileDownload(record.blob, record.filename)}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-sky-500 transition-colors"
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span>Save to Device</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onDelete(record.id);
+                onClose();
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-300 hover:border-red-800 hover:bg-red-950/60 hover:text-red-300 transition-colors"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              <span>Delete</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
