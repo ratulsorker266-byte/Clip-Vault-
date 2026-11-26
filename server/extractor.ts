@@ -555,7 +555,9 @@ function buildQualityOptionsFromYtDlp(info: YtDlpInfo): QualityOption[] {
       resolution: `${h}p`,
       height: h,
       ext: 'mp4',
-      formatSelector: `bestvideo[height<=${h}][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=${h}]+bestaudio/best[height<=${h}]/best`,
+      formatSelector: hasEmbeddedAudio && fmt.format_id
+        ? `${fmt.format_id}/bestvideo[height<=${h}][ext=mp4]+bestaudio[ext=m4a]/best[height<=${h}][ext=mp4]/bestvideo[height<=${h}]+bestaudio/best[height<=${h}]/best`
+        : `bestvideo[height<=${h}][ext=mp4]+bestaudio[ext=m4a]/best[height<=${h}][ext=mp4]/bestvideo[height<=${h}]+bestaudio/best[height<=${h}]/best`,
       filesizeBytes: estimatedTotal,
       hasVideo: true,
       hasAudio: true,
@@ -1224,6 +1226,9 @@ async function runYtDlpDownloadJob(
 
     const actualExt = getExtFromPath(mediaFile) || ext;
     const stat = await fsp.stat(resolvedFile);
+    if (!stat.isFile() || stat.size <= 0) {
+      throw new Error('Downloaded video file was empty.');
+    }
 
     job.outputFilePath = resolvedFile;
     job.filename = sanitizeFilename(safeFilename.replace(/\.[^.]+$/, ''), actualExt);
@@ -1299,6 +1304,6 @@ export async function cancelOrCleanupJob(jobId: string): Promise<boolean> {
 export function schedulePostDeliveryCleanup(jobId: string): void {
   const job = jobs.get(jobId);
   if (job) {
-    scheduleJobCleanup(job, 30 * 1000);
+    scheduleJobCleanup(job, 2 * 60 * 1000);
   }
 }

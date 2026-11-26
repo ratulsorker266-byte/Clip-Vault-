@@ -10,7 +10,7 @@ import {
   inspectVideoUrl,
   schedulePostDeliveryCleanup,
 } from './server/extractor.ts';
-import { safeFetch } from './server/security.ts';
+import { encodeContentDisposition, safeFetch } from './server/security.ts';
 
 const PORT = Number(process.env.PORT) || 3000;
 const isProd = process.env.NODE_ENV === 'production';
@@ -176,14 +176,53 @@ async function startServer() {
       return;
     }
 
+    const totalSize = fileInfo.size;
     res.setHeader('Content-Type', fileInfo.mimeType);
-    res.setHeader('Content-Length', String(fileInfo.size));
-    res.setHeader('Content-Disposition', `attachment; filename="${fileInfo.filename.replace(/"/g, '')}"`);
+    res.setHeader('Accept-Ranges', 'bytes');
+    res.setHeader('Content-Disposition', encodeContentDisposition(fileInfo.filename));
 
+    const rangeHeader = typeof req.headers.range === 'string' ? req.headers.range : '';
+    if (rangeHeader) {
+      const match = rangeHeader.match(/^bytes=(\d+)-(\d*)$/);
+      if (!match) {
+        res.status(416).setHeader('Content-Range', `bytes */${totalSize}`).end();
+        return;
+      }
+
+      const start = Number.parseInt(match[1], 10);
+      const requestedEnd = match[2] ? Number.parseInt(match[2], 10) : totalSize - 1;
+      const end = Math.min(requestedEnd, totalSize - 1);
+
+      if (Number.isNaN(start) || Number.isNaN(end) || start > end || start >= totalSize) {
+        res.status(416).setHeader('Content-Range', `bytes */${totalSize}`).end();
+        return;
+      }
+
+      const chunkSize = end - start + 1;
+      res.status(206);
+      res.setHeader('Content-Range', `bytes ${start}-${end}/${totalSize}`);
+      res.setHeader('Content-Length', String(chunkSize));
+
+      const stream = fs.createReadStream(fileInfo.filePath, { start, end });
+      stream.on('error', () => {
+        if (!res.headersSent) {
+          res.status(500).json({ error: 'Failed to read downloaded file chunk.' });
+        }
+      });
+      if (end === totalSize - 1) {
+        res.on('finish', () => {
+          schedulePostDeliveryCleanup(req.params.id);
+        });
+      }
+      stream.pipe(res);
+      return;
+    }
+
+    res.setHeader('Content-Length', String(totalSize));
     const stream = fs.createReadStream(fileInfo.filePath);
     stream.on('error', () => {
       if (!res.headersSent) {
-        res.status(500).end();
+        res.status(500).json({ error: 'Failed to stream downloaded file.' });
       }
     });
     res.on('finish', () => {

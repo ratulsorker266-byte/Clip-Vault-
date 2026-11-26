@@ -217,27 +217,88 @@ export function DownloaderWorkspace({
     setTransferProgress(0);
 
     try {
-      const response = await fetch(`/api/jobs/${encodeURIComponent(job.id)}/file`, {
-        signal: controller.signal,
-      });
-
-      if (!response.ok || !response.body) {
-        throw new Error('Could not retrieve downloaded video file.');
-      }
-
-      const totalHeader = response.headers.get('content-length');
-      const totalBytes = totalHeader ? Number.parseInt(totalHeader, 10) : job.fileSize || 0;
-      const reader = response.body.getReader();
+      const fileUrl = `/api/jobs/${encodeURIComponent(job.id)}/file`;
+      const knownTotal = typeof job.fileSize === 'number' && job.fileSize > 0 ? job.fileSize : 0;
+      const CHUNK_SIZE = 4 * 1024 * 1024; // 4 MB chunks bypass proxy 32MB response limits
       const chunks: BlobPart[] = [];
-      let received = 0;
 
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        chunks.push(value);
-        received += value.byteLength;
-        if (totalBytes > 0) {
-          setTransferProgress(Math.min(100, Math.round((received / totalBytes) * 100)));
+      if (knownTotal > CHUNK_SIZE) {
+        let offset = 0;
+        while (offset < knownTotal) {
+          const end = Math.min(offset + CHUNK_SIZE - 1, knownTotal - 1);
+          let chunkBuf: ArrayBuffer | null = null;
+          let lastErr: Error | null = null;
+
+          for (let attempt = 0; attempt < 3; attempt += 1) {
+            try {
+              const res = await fetch(fileUrl, {
+                signal: controller.signal,
+                headers: {
+                  Range: `bytes=${offset}-${end}`,
+                },
+              });
+
+              if (!res.ok) {
+                let errMsg = `HTTP ${res.status}`;
+                try {
+                  const errJson = (await res.json()) as { error?: string };
+                  if (errJson.error) errMsg = errJson.error;
+                } catch {
+                  // Ignore JSON parse error
+                }
+                throw new Error(errMsg);
+              }
+
+              chunkBuf = await res.arrayBuffer();
+              break;
+            } catch (err) {
+              if (err instanceof DOMException && err.name === 'AbortError') {
+                throw err;
+              }
+              lastErr = err instanceof Error ? err : new Error('Chunk transfer failed');
+              await new Promise((r) => setTimeout(r, 400));
+            }
+          }
+
+          if (!chunkBuf) {
+            throw lastErr || new Error('Could not retrieve downloaded video file.');
+          }
+
+          chunks.push(chunkBuf);
+          offset += chunkBuf.byteLength;
+          setTransferProgress(Math.min(100, Math.round((offset / knownTotal) * 100)));
+
+          if (chunkBuf.byteLength === 0) break;
+        }
+      } else {
+        const response = await fetch(fileUrl, {
+          signal: controller.signal,
+        });
+
+        if (!response.ok || !response.body) {
+          let errMsg = `Could not retrieve downloaded video file (HTTP ${response.status}).`;
+          try {
+            const errJson = (await response.json()) as { error?: string };
+            if (errJson.error) errMsg = errJson.error;
+          } catch {
+            // Ignore JSON parse error
+          }
+          throw new Error(errMsg);
+        }
+
+        const totalHeader = response.headers.get('content-length');
+        const totalBytes = totalHeader ? Number.parseInt(totalHeader, 10) : knownTotal;
+        const reader = response.body.getReader();
+        let received = 0;
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          chunks.push(value);
+          received += value.byteLength;
+          if (totalBytes > 0) {
+            setTransferProgress(Math.min(100, Math.round((received / totalBytes) * 100)));
+          }
         }
       }
 
@@ -283,6 +344,9 @@ export function DownloaderWorkspace({
       if (autoSaveToDevice || !savedToGallery) {
         triggerBrowserFileDownload(blob, job.filename);
       }
+
+      // Clean up server temp directory promptly after client receives the full file
+      void fetch(`/api/jobs/${encodeURIComponent(job.id)}`, { method: 'DELETE' }).catch(() => {});
 
       setActiveJob(null);
       setTransferProgress(null);

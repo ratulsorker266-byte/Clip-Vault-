@@ -124,6 +124,20 @@ export function sanitizeFilename(rawName: string, ext: string): string {
   return `${safeBase}.${cleanExt}`;
 }
 
+export function encodeContentDisposition(filename: string): string {
+  const asciiFallback =
+    filename
+      .replace(/[^\x20-\x7E]/g, '_')
+      .replace(/["\\;]/g, '_')
+      .replace(/_+/g, '_')
+      .trim() || 'clipvault-video.mp4';
+  const encodedUtf8 = encodeURIComponent(filename).replace(
+    /['()*]/g,
+    (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+  return `attachment; filename="${asciiFallback}"; filename*=UTF-8''${encodedUtf8}`;
+}
+
 export function isPathInsideDir(targetPath: string, baseDir: string): boolean {
   const resolvedTarget = path.resolve(targetPath);
   const resolvedBase = path.resolve(baseDir);
