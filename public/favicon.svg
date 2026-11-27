@@ -1,28 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
   <defs>
-    <linearGradient id="cv-base" x1="8" y1="4" x2="56" y2="60" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#182235" />
-      <stop offset="55%" stop-color="#0B1120" />
-      <stop offset="100%" stop-color="#030712" />
+    <linearGradient id="cv-tile" x1="4" y1="2" x2="60" y2="62" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#9333EA" />
+      <stop offset="48%" stop-color="#7C3AED" />
+      <stop offset="100%" stop-color="#4338CA" />
     </linearGradient>
-    <linearGradient id="cv-rim" x1="8" y1="4" x2="56" y2="60" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.28" />
-      <stop offset="50%" stop-color="#38BDF8" stop-opacity="0.16" />
-      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.06" />
-    </linearGradient>
-    <linearGradient id="cv-arc" x1="16" y1="13" x2="48" y2="39" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FFFFFF" />
-      <stop offset="100%" stop-color="#CBD5E1" />
-    </linearGradient>
-    <linearGradient id="cv-chevron" x1="18" y1="39" x2="46" y2="52" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#38BDF8" />
-      <stop offset="55%" stop-color="#0EA5E9" />
-      <stop offset="100%" stop-color="#0284C7" />
+    <linearGradient id="cv-rim" x1="4" y1="2" x2="60" y2="62" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.55" />
+      <stop offset="50%" stop-color="#DDD6FE" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="#312E81" stop-opacity="0.35" />
     </linearGradient>
   </defs>
-  <rect x="4" y="4" width="56" height="56" rx="16" fill="url(#cv-base)" />
-  <rect x="4.75" y="4.75" width="54.5" height="54.5" rx="15.25" stroke="url(#cv-rim)" stroke-width="1.5" />
-  <path d="M18.14 37 A16 16 0 1 1 45.86 37 L41.09 34.25 A10.5 10.5 0 1 0 22.91 34.25 Z" fill="url(#cv-arc)" />
-  <path d="M29.4 24.4 L37.4 29 L29.4 33.6 Z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1.4" stroke-linejoin="round" />
-  <path d="M20.8 39.2 L32 46.1 L43.2 39.2 L45.7 43.2 L33.1 50.95 C32.42 51.37 31.58 51.37 30.9 50.95 L18.3 43.2 Z" fill="url(#cv-chevron)" />
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="url(#cv-tile)" />
+  <rect x="2.75" y="2.75" width="58.5" height="58.5" rx="13.25" stroke="url(#cv-rim)" stroke-width="1.5" />
+  <path d="M41.18 15.42 A20 20 0 1 0 41.18 48.58 L36.60 41.78 A11.8 11.8 0 1 1 36.60 22.22 Z" fill="#FFFFFF" />
+  <path d="M27.5 22.5 L50 32 L27.5 41.5 Z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="2.4" stroke-linejoin="round" />
 </svg>

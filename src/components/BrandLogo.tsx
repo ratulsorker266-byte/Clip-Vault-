@@ -4,12 +4,10 @@ interface BrandLogoProps {
   size?: number;
 }
 
-export function BrandLogo({ size = 30 }: BrandLogoProps) {
+export function BrandLogo({ size = 34 }: BrandLogoProps) {
   const uid = useId();
-  const baseId = `cv-base-${uid}`;
+  const tileId = `cv-tile-${uid}`;
   const rimId = `cv-rim-${uid}`;
-  const arcId = `cv-arc-${uid}`;
-  const chevronId = `cv-chevron-${uid}`;
 
   return (
     <svg
@@ -18,61 +16,46 @@ export function BrandLogo({ size = 30 }: BrandLogoProps) {
       viewBox="0 0 64 64"
       fill="none"
       aria-hidden="true"
-      className="shrink-0"
+      className="shrink-0 drop-shadow-[0_2px_10px_rgba(109,40,217,0.35)]"
     >
       <defs>
-        <linearGradient id={baseId} x1="8" y1="4" x2="56" y2="60" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#182235" />
-          <stop offset="55%" stopColor="#0B1120" />
-          <stop offset="100%" stopColor="#030712" />
+        <linearGradient id={tileId} x1="4" y1="2" x2="60" y2="62" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#9333EA" />
+          <stop offset="48%" stopColor="#7C3AED" />
+          <stop offset="100%" stopColor="#4338CA" />
         </linearGradient>
-        <linearGradient id={rimId} x1="8" y1="4" x2="56" y2="60" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.28" />
-          <stop offset="50%" stopColor="#38BDF8" stopOpacity="0.16" />
-          <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0.06" />
-        </linearGradient>
-        <linearGradient id={arcId} x1="16" y1="13" x2="48" y2="39" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#FFFFFF" />
-          <stop offset="100%" stopColor="#CBD5E1" />
-        </linearGradient>
-        <linearGradient id={chevronId} x1="18" y1="39" x2="46" y2="52" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#38BDF8" />
-          <stop offset="55%" stopColor="#0EA5E9" />
-          <stop offset="100%" stopColor="#0284C7" />
+        <linearGradient id={rimId} x1="4" y1="2" x2="60" y2="62" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.55" />
+          <stop offset="50%" stopColor="#DDD6FE" stopOpacity="0.22" />
+          <stop offset="100%" stopColor="#312E81" stopOpacity="0.35" />
         </linearGradient>
       </defs>
 
-      {/* Machined obsidian squircle housing */}
-      <rect x="4" y="4" width="56" height="56" rx="16" fill={`url(#${baseId})`} />
+      {/* High-visibility electric violet architectural emblem */}
+      <rect x="2" y="2" width="60" height="60" rx="14" fill={`url(#${tileId})`} />
       <rect
-        x="4.75"
-        y="4.75"
-        width="54.5"
-        height="54.5"
-        rx="15.25"
+        x="2.75"
+        y="2.75"
+        width="58.5"
+        height="58.5"
+        rx="13.25"
         stroke={`url(#${rimId})`}
         strokeWidth="1.5"
       />
 
-      {/* 240° Vault Aperture Ring */}
+      {/* Bold C-Vault Aperture Ring (8.2px solid stroke weight for crisp far-distance visibility) */}
       <path
-        d="M18.14 37 A16 16 0 1 1 45.86 37 L41.09 34.25 A10.5 10.5 0 1 0 22.91 34.25 Z"
-        fill={`url(#${arcId})`}
+        d="M41.18 15.42 A20 20 0 1 0 41.18 48.58 L36.60 41.78 A11.8 11.8 0 1 1 36.60 22.22 Z"
+        fill="#FFFFFF"
       />
 
-      {/* Centered Media Play Core */}
+      {/* Bold Centered Media Play Core */}
       <path
-        d="M29.4 24.4 L37.4 29 L29.4 33.6 Z"
+        d="M27.5 22.5 L50 32 L27.5 41.5 Z"
         fill="#FFFFFF"
         stroke="#FFFFFF"
-        strokeWidth="1.4"
+        strokeWidth="2.4"
         strokeLinejoin="round"
-      />
-
-      {/* Luminous Capture V-Chevron */}
-      <path
-        d="M20.8 39.2 L32 46.1 L43.2 39.2 L45.7 43.2 L33.1 50.95 C32.42 51.37 31.58 51.37 30.9 50.95 L18.3 43.2 Z"
-        fill={`url(#${chevronId})`}
       />
     </svg>
   );

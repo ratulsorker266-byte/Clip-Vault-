@@ -55,6 +55,7 @@ export default function App() {
   const [authLoading, setAuthLoading] = useState(false);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [unauthorizedDomain, setUnauthorizedDomain] = useState<string | null>(null);
   const [pendingInspect, setPendingInspect] = useState<{ url: string; nonce: number } | null>(null);
 
   const urlInputRef = useRef<HTMLInputElement | null>(null);
@@ -152,6 +153,7 @@ export default function App() {
     if (authLoading) return;
     setAuthLoading(true);
     setAuthError(null);
+    setUnauthorizedDomain(null);
     setAuthNotice(null);
     signingInViaPopupRef.current = true;
 
@@ -168,15 +170,26 @@ export default function App() {
       }
     } catch (err) {
       const code = (err as { code?: string })?.code;
+      const msg = err instanceof Error ? err.message : '';
       if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
         // User closed popup intentionally
+      } else if (code === 'auth/unauthorized-domain' || msg.includes('auth/unauthorized-domain')) {
+        const host = typeof window !== 'undefined' ? window.location.hostname : '';
+        setUnauthorizedDomain(host || 'your deployed domain');
+        setAuthError(
+          'This domain is not yet authorized for Firebase Google Sign-In.',
+        );
       } else if (code === 'auth/popup-blocked') {
         setAuthError(
           'Sign-in popup was blocked by your browser. Please allow popups and try again.',
         );
+      } else if (code === 'auth/network-request-failed') {
+        setAuthError(
+          'Network error while connecting to Google Sign-In. Please check your connection and try again.',
+        );
       } else {
         setAuthError(
-          err instanceof Error ? err.message : 'Unable to sign in with Google right now.',
+          msg || 'Unable to sign in with Google right now.',
         );
       }
     } finally {
@@ -273,8 +286,8 @@ export default function App() {
       {!authReady ? (
         <div className="min-h-screen flex items-center justify-center bg-white dark:bg-black transition-colors">
           <div className="flex flex-col items-center gap-3">
-            <BrandLogo size={38} />
-            <span className="font-display text-sm font-semibold tracking-tight text-slate-500 dark:text-neutral-400">
+            <BrandLogo size={44} />
+            <span className="font-display text-base font-bold tracking-tight text-zinc-700 dark:text-neutral-300">
               ClipVault
             </span>
           </div>
@@ -284,6 +297,7 @@ export default function App() {
           theme={theme}
           authLoading={authLoading}
           authError={authError}
+          unauthorizedDomain={unauthorizedDomain}
           onChangeTheme={handleChangeTheme}
           onSignInGoogle={handleSignInGoogle}
         />
@@ -328,9 +342,9 @@ export default function App() {
             />
           </main>
 
-          <footer className="border-t border-slate-200/80 dark:border-neutral-800 bg-white dark:bg-black transition-colors">
-            <div className="mx-auto flex max-w-[1120px] flex-col sm:flex-row items-center justify-between gap-4 px-6 sm:px-8 py-6 text-xs text-slate-500 dark:text-neutral-400">
-              <div className="inline-flex items-center gap-2 font-medium text-slate-700 dark:text-neutral-200">
+          <footer className="border-t border-zinc-200 dark:border-neutral-800 bg-white dark:bg-black transition-colors">
+            <div className="mx-auto flex max-w-[1140px] flex-col sm:flex-row items-center justify-between gap-4 border-x border-zinc-200/80 dark:border-neutral-800/80 px-6 sm:px-10 py-6 text-xs text-zinc-500 dark:text-neutral-400">
+              <div className="inline-flex items-center gap-2 font-medium text-zinc-700 dark:text-neutral-200">
                 <BrandLogo size={18} />
                 <span>ClipVault</span>
               </div>

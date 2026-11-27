@@ -88,15 +88,15 @@ export function VideoPlayerModal({ record, onClose, onDelete }: VideoPlayerModal
         >
           <motion.div
             key={record.id}
-            initial={{ opacity: 0, scale: 0.97, y: 8 }}
+            initial={{ opacity: 0, scale: 0.98, y: 8 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.97, y: 6 }}
-            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-            className="relative w-full max-w-4xl overflow-hidden rounded-2xl border border-neutral-800 bg-black text-white shadow-[0_30px_90px_-12px_rgba(0,0,0,0.95)]"
+            exit={{ opacity: 0, scale: 0.98, y: 6 }}
+            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+            className="relative w-full max-w-4xl overflow-hidden rounded-md border border-neutral-800 bg-black text-white shadow-[0_30px_90px_-12px_rgba(0,0,0,0.95)]"
           >
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-x-12 top-0 h-px bg-gradient-to-r from-transparent via-sky-500/45 to-transparent"
+              className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-violet-500/60 to-transparent"
             />
 
             {/* Top Modal Bar */}
@@ -128,7 +128,7 @@ export function VideoPlayerModal({ record, onClose, onDelete }: VideoPlayerModal
                 type="button"
                 onClick={onClose}
                 aria-label="Close player"
-                className="rounded-lg p-2 text-neutral-400 hover:bg-neutral-900 hover:text-white transition-colors shrink-0"
+                className="rounded-sm p-2 text-neutral-400 hover:bg-neutral-900 hover:text-white transition-colors shrink-0"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -138,7 +138,7 @@ export function VideoPlayerModal({ record, onClose, onDelete }: VideoPlayerModal
             <div className="bg-black">
               {isAudio ? (
                 <div className="flex flex-col items-center justify-center px-6 py-14">
-                  <div className="flex h-20 w-20 items-center justify-center rounded-2xl border border-neutral-800 bg-neutral-950 text-sky-400">
+                  <div className="flex h-20 w-20 items-center justify-center rounded-md border border-neutral-800 bg-neutral-950 text-violet-400">
                     <Music className="h-10 w-10" />
                   </div>
                   <p className="mt-4 text-sm font-medium text-neutral-300">{record.filename}</p>
@@ -171,7 +171,7 @@ export function VideoPlayerModal({ record, onClose, onDelete }: VideoPlayerModal
                     type="button"
                     onClick={() => seekBy(-10)}
                     aria-label="Rewind 10 seconds"
-                    className="inline-flex items-center gap-1 rounded-md border border-neutral-800 bg-neutral-950 px-2 py-1 font-mono text-xs text-neutral-300 hover:bg-neutral-900 hover:text-white"
+                    className="inline-flex items-center gap-1 rounded-sm border border-neutral-800 bg-neutral-950 px-2 py-1 font-mono text-xs text-neutral-300 hover:bg-neutral-900 hover:text-white"
                   >
                     <RotateCcw className="h-3 w-3" />
                     <span>10s</span>
@@ -180,22 +180,22 @@ export function VideoPlayerModal({ record, onClose, onDelete }: VideoPlayerModal
                     type="button"
                     onClick={() => seekBy(10)}
                     aria-label="Forward 10 seconds"
-                    className="inline-flex items-center gap-1 rounded-md border border-neutral-800 bg-neutral-950 px-2 py-1 font-mono text-xs text-neutral-300 hover:bg-neutral-900 hover:text-white"
+                    className="inline-flex items-center gap-1 rounded-sm border border-neutral-800 bg-neutral-950 px-2 py-1 font-mono text-xs text-neutral-300 hover:bg-neutral-900 hover:text-white"
                   >
                     <span>10s</span>
                     <RotateCw className="h-3 w-3" />
                   </button>
                 </div>
 
-                <div className="inline-flex items-center gap-1 rounded-md bg-neutral-950 p-0.5 border border-neutral-800">
+                <div className="inline-flex items-center gap-1 rounded-sm bg-neutral-950 p-0.5 border border-neutral-800">
                   {SPEEDS.map((speed) => (
                     <button
                       key={speed}
                       type="button"
                       onClick={() => setPlaybackRate(speed)}
-                      className={`rounded px-2 py-1 font-mono text-xs transition-colors ${
+                      className={`rounded-sm px-2 py-1 font-mono text-xs transition-colors ${
                         playbackRate === speed
-                          ? 'bg-sky-600 text-white'
+                          ? 'bg-violet-600 text-white'
                           : 'text-neutral-400 hover:text-white'
                       }`}
                     >
@@ -209,7 +209,7 @@ export function VideoPlayerModal({ record, onClose, onDelete }: VideoPlayerModal
                     type="button"
                     onClick={togglePictureInPicture}
                     title="Picture in Picture"
-                    className="inline-flex items-center gap-1 rounded-md border border-neutral-800 bg-neutral-950 px-2.5 py-1 text-xs text-neutral-300 hover:bg-neutral-900 hover:text-white"
+                    className="inline-flex items-center gap-1 rounded-sm border border-neutral-800 bg-neutral-950 px-2.5 py-1 text-xs text-neutral-300 hover:bg-neutral-900 hover:text-white"
                   >
                     <PictureInPicture2 className="h-3.5 w-3.5" />
                     <span>PiP</span>
@@ -224,7 +224,7 @@ export function VideoPlayerModal({ record, onClose, onDelete }: VideoPlayerModal
                 <button
                   type="button"
                   onClick={() => triggerBrowserFileDownload(record.blob, record.filename)}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-b from-sky-500 to-sky-600 px-3.5 py-2 text-xs font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] hover:from-sky-400 hover:to-sky-600 transition-all"
+                  className="inline-flex items-center gap-1.5 rounded-sm bg-white px-3.5 py-2 text-xs font-semibold text-black hover:bg-neutral-200 transition-colors"
                 >
                   <Download className="h-3.5 w-3.5" />
                   <span>Save to Device</span>
@@ -235,7 +235,7 @@ export function VideoPlayerModal({ record, onClose, onDelete }: VideoPlayerModal
                     onDelete(record.id);
                     onClose();
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-800 bg-neutral-950 px-3 py-2 text-xs font-medium text-neutral-300 hover:border-red-900 hover:bg-red-950/60 hover:text-red-300 transition-colors"
+                  className="inline-flex items-center gap-1.5 rounded-sm border border-neutral-800 bg-neutral-950 px-3 py-2 text-xs font-medium text-neutral-300 hover:border-red-900 hover:bg-red-950/60 hover:text-red-300 transition-colors"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                   <span>Delete</span>

@@ -460,19 +460,19 @@ export function DownloaderWorkspace({
   return (
     <section
       id="downloader"
-      className="relative overflow-hidden bg-white dark:bg-black pt-14 pb-20 sm:pt-20 sm:pb-24 transition-colors"
+      className="relative overflow-hidden border-b border-zinc-200 dark:border-neutral-800 bg-white dark:bg-black transition-colors"
     >
-      {/* Subtle architectural grid + soft top glow */}
+      {/* Architectural grid + subtle violet top glow */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 h-[480px] [mask-image:radial-gradient(ellipse_80%_65%_at_50%_0%,#000_25%,transparent_100%)] bg-[linear-gradient(to_right,rgba(15,23,42,0.035)_1px,transparent_1px),linear-gradient(to_bottom,rgba(15,23,42,0.035)_1px,transparent_1px)] dark:bg-[linear-gradient(to_right,rgba(255,255,255,0.04)_1px,transparent_1px),linear-gradient(to_bottom,rgba(255,255,255,0.04)_1px,transparent_1px)] bg-[size:48px_48px]"
+        className="pointer-events-none absolute inset-x-0 top-0 h-[460px] [mask-image:radial-gradient(ellipse_80%_65%_at_50%_0%,#000_25%,transparent_100%)] bg-[linear-gradient(to_right,rgba(9,9,11,0.035)_1px,transparent_1px),linear-gradient(to_bottom,rgba(9,9,11,0.035)_1px,transparent_1px)] dark:bg-[linear-gradient(to_right,rgba(255,255,255,0.045)_1px,transparent_1px),linear-gradient(to_bottom,rgba(255,255,255,0.045)_1px,transparent_1px)] bg-[size:48px_48px]"
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 -top-12 h-[400px] bg-[radial-gradient(ellipse_65%_55%_at_50%_0%,rgba(14,165,233,0.1),transparent_72%)] dark:bg-[radial-gradient(ellipse_65%_55%_at_50%_0%,rgba(14,165,233,0.16),transparent_72%)]"
+        className="pointer-events-none absolute inset-x-0 -top-16 h-[380px] bg-[radial-gradient(ellipse_62%_55%_at_50%_0%,rgba(124,58,237,0.08),transparent_72%)] dark:bg-[radial-gradient(ellipse_62%_55%_at_50%_0%,rgba(139,92,246,0.16),transparent_72%)]"
       />
 
-      <div className="relative mx-auto max-w-[1120px] px-6 sm:px-8">
+      <div className="relative mx-auto max-w-[1140px] border-x border-zinc-200/80 dark:border-neutral-800/80 px-6 sm:px-10 pt-14 pb-16 sm:pt-20 sm:pb-24">
         <AnimatePresence>
           {authNotice && (
             <motion.div
@@ -481,7 +481,7 @@ export function DownloaderWorkspace({
               exit={{ opacity: 0, y: -8 }}
               transition={{ duration: 0.25, ease: EASE_OUT_EXPO }}
               role="status"
-              className="mx-auto mb-8 max-w-3xl flex items-center justify-between gap-3 rounded-xl border border-emerald-200 dark:border-emerald-900/70 bg-emerald-50/90 dark:bg-emerald-950/40 px-4 py-3 text-sm text-emerald-900 dark:text-emerald-200"
+              className="mx-auto mb-8 max-w-3xl flex items-center justify-between gap-3 rounded-md border border-emerald-200 dark:border-emerald-900/70 bg-emerald-50/90 dark:bg-emerald-950/40 px-4 py-3 text-sm text-emerald-900 dark:text-emerald-200"
             >
               <div className="flex items-center gap-2.5 min-w-0">
                 <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
@@ -492,7 +492,7 @@ export function DownloaderWorkspace({
                   type="button"
                   onClick={onDismissAuthNotice}
                   aria-label="Dismiss message"
-                  className="rounded-lg p-1 text-emerald-700/70 dark:text-emerald-300/70 hover:text-emerald-900 dark:hover:text-white shrink-0"
+                  className="rounded-sm p-1 text-emerald-700/70 dark:text-emerald-300/70 hover:text-emerald-900 dark:hover:text-white shrink-0"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
@@ -507,7 +507,7 @@ export function DownloaderWorkspace({
               exit={{ opacity: 0, y: -8 }}
               transition={{ duration: 0.25, ease: EASE_OUT_EXPO }}
               role="alert"
-              className="mx-auto mb-8 max-w-3xl flex items-center justify-between gap-3 rounded-xl border border-red-200 dark:border-red-900/70 bg-red-50/90 dark:bg-red-950/50 px-4 py-3 text-sm text-red-900 dark:text-red-200"
+              className="mx-auto mb-8 max-w-3xl flex items-center justify-between gap-3 rounded-md border border-red-300 dark:border-red-900/70 bg-red-50/90 dark:bg-red-950/50 px-4 py-3 text-sm text-red-900 dark:text-red-200"
             >
               <div className="flex items-center gap-2.5 min-w-0">
                 <AlertCircle className="h-4 w-4 text-red-600 dark:text-red-400 shrink-0" />
@@ -518,7 +518,7 @@ export function DownloaderWorkspace({
                   type="button"
                   onClick={onDismissAuthError}
                   aria-label="Dismiss error"
-                  className="rounded-lg p-1 text-red-700/70 dark:text-red-300/70 hover:text-red-900 dark:hover:text-white shrink-0"
+                  className="rounded-sm p-1 text-red-700/70 dark:text-red-300/70 hover:text-red-900 dark:hover:text-white shrink-0"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
@@ -527,90 +527,88 @@ export function DownloaderWorkspace({
           )}
         </AnimatePresence>
 
-        {/* Focused Hero & Command Bar */}
+        {/* Focused Hero & Render-style Command Bar */}
         <motion.div
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.4, ease: EASE_OUT_EXPO }}
           className="mx-auto max-w-3xl text-center"
         >
-          <h1 className="font-display text-4xl sm:text-[3.45rem] font-bold tracking-[-0.035em] leading-[1.06] [text-wrap:balance] bg-gradient-to-b from-slate-950 via-slate-900 to-slate-600 dark:from-white dark:via-neutral-100 dark:to-neutral-400 bg-clip-text text-transparent">
+          <h1 className="font-display text-4xl sm:text-[3.45rem] font-bold tracking-[-0.035em] text-zinc-950 dark:text-white leading-[1.06] [text-wrap:balance]">
             {t.heroTitle}
           </h1>
-          <p className="mt-4 text-base sm:text-lg text-slate-600 dark:text-neutral-400 leading-relaxed mx-auto max-w-xl">
+          <p className="mt-4 text-base sm:text-lg text-zinc-600 dark:text-neutral-400 leading-relaxed mx-auto max-w-xl">
             {t.heroSubtitle}
           </p>
 
           <form onSubmit={handleFormSubmit} className="mt-9 text-left">
-            <div className="group rounded-2xl p-[1px] bg-gradient-to-b from-slate-300/90 via-slate-200/80 to-slate-200/50 dark:from-white/20 dark:via-neutral-800 dark:to-neutral-900/60 focus-within:from-sky-500 focus-within:via-sky-500/50 focus-within:to-sky-600/30 shadow-[0_18px_50px_-16px_rgba(15,23,42,0.12)] dark:shadow-[0_24px_60px_-18px_rgba(14,165,233,0.2)] focus-within:shadow-[0_18px_50px_-14px_rgba(14,165,233,0.22)] dark:focus-within:shadow-[0_24px_70px_-14px_rgba(14,165,233,0.34)] transition-all duration-300">
-              <div className="relative overflow-hidden rounded-[15px] bg-white dark:bg-[#060608] p-2.5">
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-12 top-0 h-px bg-gradient-to-r from-transparent via-sky-400/70 to-transparent opacity-50 group-focus-within:opacity-100 transition-opacity"
-                />
-                <div className="flex flex-col sm:flex-row items-stretch gap-2">
-                  <div className="relative flex flex-1 items-center">
-                    <Search className="pointer-events-none ml-3.5 h-4 w-4 text-slate-400 dark:text-neutral-500 group-focus-within:text-sky-600 dark:group-focus-within:text-sky-400 transition-colors shrink-0" />
-                    <input
-                      ref={inputRef}
-                      type="text"
-                      inputMode="url"
-                      disabled={isDownloading}
-                      value={urlInput}
-                      onChange={(e) => {
-                        setUrlInput(e.target.value);
-                        if (inspectError) setInspectError(null);
-                      }}
-                      placeholder={t.urlPlaceholder}
-                      aria-label="Video or PDF link URL"
-                      className="w-full bg-transparent px-3.5 py-3 text-sm sm:text-base text-slate-900 dark:text-neutral-100 placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:outline-none disabled:opacity-60"
-                    />
-                    {urlInput && !isDownloading && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setUrlInput('');
-                          setInspectError(null);
-                        }}
-                        aria-label="Clear URL"
-                        className="mr-1 rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-neutral-800 hover:text-slate-700 dark:hover:text-neutral-200 transition-colors"
-                      >
-                        <X className="h-4 w-4" />
-                      </button>
-                    )}
-                  </div>
-
-                  <div className="flex items-center gap-2 shrink-0">
+            <div className="group relative overflow-hidden rounded-md border border-zinc-300 dark:border-neutral-800 bg-white dark:bg-[#060608] p-2 focus-within:border-violet-600 dark:focus-within:border-violet-500 transition-colors">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-violet-500/60 to-transparent opacity-0 group-focus-within:opacity-100 transition-opacity"
+              />
+              <div className="flex flex-col sm:flex-row items-stretch gap-2">
+                <div className="relative flex flex-1 items-center">
+                  <Search className="pointer-events-none ml-3 h-4 w-4 text-zinc-400 dark:text-neutral-500 group-focus-within:text-violet-600 dark:group-focus-within:text-violet-400 transition-colors shrink-0" />
+                  <input
+                    ref={inputRef}
+                    type="text"
+                    inputMode="url"
+                    disabled={isDownloading}
+                    value={urlInput}
+                    onChange={(e) => {
+                      setUrlInput(e.target.value);
+                      if (inspectError) setInspectError(null);
+                    }}
+                    placeholder={t.urlPlaceholder}
+                    aria-label="Video or PDF link URL"
+                    className="w-full bg-transparent px-3 py-2.5 font-mono text-xs sm:text-sm text-zinc-950 dark:text-neutral-100 placeholder:font-sans placeholder:text-zinc-400 dark:placeholder:text-neutral-500 focus:outline-none disabled:opacity-60"
+                  />
+                  {urlInput && !isDownloading && (
                     <button
                       type="button"
-                      disabled={isDownloading}
-                      onClick={handlePasteClipboard}
-                      className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 dark:border-neutral-800 bg-slate-50 dark:bg-neutral-900/90 px-4 py-3 text-sm font-medium text-slate-700 dark:text-neutral-200 hover:bg-slate-100 dark:hover:bg-neutral-800 active:scale-[0.98] disabled:opacity-50 transition-all whitespace-nowrap shrink-0"
+                      onClick={() => {
+                        setUrlInput('');
+                        setInspectError(null);
+                      }}
+                      aria-label="Clear URL"
+                      className="mr-1 rounded-sm p-1.5 text-zinc-400 hover:bg-zinc-100 dark:hover:bg-neutral-800 hover:text-zinc-700 dark:hover:text-neutral-200 transition-colors"
                     >
-                      <ClipboardPaste className="h-4 w-4 text-slate-500 dark:text-neutral-400" />
-                      <span>{t.pasteBtn}</span>
+                      <X className="h-4 w-4" />
                     </button>
-                    <button
-                      type="submit"
-                      disabled={isInspecting || isDownloading}
-                      className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-sky-500 to-sky-600 px-6 py-3 text-sm font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.25),0_6px_18px_rgba(2,132,199,0.32)] hover:from-sky-400 hover:to-sky-600 hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.3),0_10px_24px_rgba(14,165,233,0.42)] active:scale-[0.985] disabled:opacity-60 transition-all whitespace-nowrap shrink-0"
-                    >
-                      {isInspecting ? (
-                        <>
-                          <Loader2 className="h-4 w-4 animate-spin" />
-                          <span>{t.analyzingBtn}</span>
-                        </>
-                      ) : (
-                        <span>{t.analyzeBtn}</span>
-                      )}
-                    </button>
-                  </div>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    disabled={isDownloading}
+                    onClick={handlePasteClipboard}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-sm border border-zinc-200 dark:border-neutral-800 bg-zinc-50 dark:bg-neutral-950 px-3.5 py-2.5 text-xs font-medium text-zinc-700 dark:text-neutral-200 hover:bg-zinc-100 dark:hover:bg-neutral-900 active:scale-[0.98] disabled:opacity-50 transition-all whitespace-nowrap shrink-0"
+                  >
+                    <ClipboardPaste className="h-3.5 w-3.5 text-zinc-500 dark:text-neutral-400" />
+                    <span>{t.pasteBtn}</span>
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isInspecting || isDownloading}
+                    className="inline-flex items-center justify-center gap-2 rounded-sm bg-zinc-950 dark:bg-white px-5 py-2.5 text-xs font-semibold text-white dark:text-black hover:bg-zinc-800 dark:hover:bg-neutral-200 active:scale-[0.985] disabled:opacity-60 transition-all whitespace-nowrap shrink-0"
+                  >
+                    {isInspecting ? (
+                      <>
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        <span>{t.analyzingBtn}</span>
+                      </>
+                    ) : (
+                      <span>{t.analyzeBtn}</span>
+                    )}
+                  </button>
                 </div>
               </div>
             </div>
 
             {!inspectResult && !isInspecting && (
-              <div className="mt-4 flex items-center justify-center gap-2 text-xs text-slate-500 dark:text-neutral-400">
+              <div className="mt-4 flex items-center justify-center gap-2 text-xs text-zinc-500 dark:text-neutral-400">
                 <span>{t.trySample}</span>
                 <button
                   type="button"
@@ -618,7 +616,7 @@ export function DownloaderWorkspace({
                     setUrlInput(SAMPLE_VIDEO_URL);
                     void inspectUrl(SAMPLE_VIDEO_URL);
                   }}
-                  className="font-medium text-sky-700 dark:text-sky-400 hover:text-sky-800 dark:hover:text-sky-300 hover:underline underline-offset-4 transition-colors"
+                  className="font-mono text-xs font-medium text-violet-700 dark:text-violet-400 hover:text-violet-800 dark:hover:text-violet-300 hover:underline underline-offset-4 transition-colors"
                 >
                   Big Buck Bunny (720p)
                 </button>
@@ -636,7 +634,7 @@ export function DownloaderWorkspace({
               exit={{ opacity: 0, y: -4 }}
               transition={{ duration: 0.25, ease: EASE_OUT_EXPO }}
               role="alert"
-              className="mx-auto mt-8 max-w-3xl flex items-start gap-3 rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/50 px-5 py-4 text-sm text-red-900 dark:text-red-200"
+              className="mx-auto mt-8 max-w-3xl flex items-start gap-3 rounded-md border border-red-300 dark:border-red-900/60 bg-red-50 dark:bg-red-950/50 px-5 py-4 text-sm text-red-900 dark:text-red-200"
             >
               <AlertCircle className="mt-0.5 h-4 w-4 text-red-600 dark:text-red-400 shrink-0" />
               <div className="flex-1">{inspectError}</div>
@@ -653,47 +651,47 @@ export function DownloaderWorkspace({
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -6 }}
               transition={{ duration: 0.25, ease: EASE_OUT_EXPO }}
-              className="mt-12 grid grid-cols-1 lg:grid-cols-12 gap-10 rounded-2xl border border-slate-200/90 dark:border-neutral-800 bg-white dark:bg-neutral-950 p-8 shadow-sm dark:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)]"
+              className="mt-12 grid grid-cols-1 lg:grid-cols-12 gap-10 rounded-md border border-zinc-200 dark:border-neutral-800 bg-white dark:bg-[#08080A] p-8"
             >
               <div className="lg:col-span-5">
-                <div className="aspect-video w-full animate-pulse rounded-xl bg-slate-100 dark:bg-neutral-900" />
-                <div className="mt-5 h-5 w-4/5 animate-pulse rounded bg-slate-100 dark:bg-neutral-900" />
-                <div className="mt-2.5 h-4 w-1/2 animate-pulse rounded bg-slate-100 dark:bg-neutral-900" />
+                <div className="aspect-video w-full animate-pulse rounded-sm bg-zinc-100 dark:bg-neutral-900" />
+                <div className="mt-5 h-5 w-4/5 animate-pulse rounded-sm bg-zinc-100 dark:bg-neutral-900" />
+                <div className="mt-2.5 h-4 w-1/2 animate-pulse rounded-sm bg-zinc-100 dark:bg-neutral-900" />
               </div>
-              <div className="lg:col-span-7 space-y-3.5">
-                <div className="h-4 w-40 animate-pulse rounded bg-slate-100 dark:bg-neutral-900" />
-                <div className="h-14 w-full animate-pulse rounded-xl bg-slate-100 dark:bg-neutral-900" />
-                <div className="h-14 w-full animate-pulse rounded-xl bg-slate-100 dark:bg-neutral-900" />
-                <div className="h-14 w-full animate-pulse rounded-xl bg-slate-100 dark:bg-neutral-900" />
+              <div className="lg:col-span-7 space-y-3">
+                <div className="h-4 w-40 animate-pulse rounded-sm bg-zinc-100 dark:bg-neutral-900" />
+                <div className="h-14 w-full animate-pulse rounded-sm bg-zinc-100 dark:bg-neutral-900" />
+                <div className="h-14 w-full animate-pulse rounded-sm bg-zinc-100 dark:bg-neutral-900" />
+                <div className="h-14 w-full animate-pulse rounded-sm bg-zinc-100 dark:bg-neutral-900" />
               </div>
             </motion.div>
           )}
 
-          {/* Inspected Media or PDF & Quality Picker */}
+          {/* Inspected Media or PDF & Render-style Tabular Quality Picker */}
           {!isInspecting && inspectResult && (
             <motion.div
               key={inspectResult.sourceUrl}
               initial={{ opacity: 0, y: 14 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.35, ease: EASE_OUT_EXPO }}
-              className="relative mt-12 overflow-hidden rounded-2xl border border-slate-200/90 dark:border-neutral-800 bg-white dark:bg-neutral-950 p-6 sm:p-8 shadow-[0_14px_40px_rgba(15,23,42,0.07)] dark:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05),0_24px_56px_-20px_rgba(0,0,0,0.92)]"
+              className="relative mt-12 overflow-hidden rounded-md border border-zinc-200 dark:border-neutral-800 bg-white dark:bg-[#08080A] p-6 sm:p-8"
             >
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-x-12 top-0 h-px bg-gradient-to-r from-transparent via-sky-500/45 to-transparent"
+                className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-violet-500/60 to-transparent"
               />
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
                 <div className="lg:col-span-5">
-                  <div className="relative aspect-video w-full overflow-hidden rounded-xl border border-slate-200 dark:border-neutral-800 bg-slate-50 dark:bg-black">
+                  <div className="relative aspect-video w-full overflow-hidden rounded-sm border border-zinc-200 dark:border-neutral-800 bg-zinc-50 dark:bg-black">
                     {isPdfResult ? (
-                      <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-slate-50 via-white to-sky-50/70 dark:from-neutral-950 dark:via-black dark:to-sky-950/25 px-6 text-center">
-                        <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-slate-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 text-sky-600 dark:text-sky-400 shadow-xs">
-                          <FileText className="h-7 w-7" />
+                      <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-zinc-50 via-white to-violet-50/50 dark:from-neutral-950 dark:via-black dark:to-violet-950/25 px-6 text-center">
+                        <div className="flex h-12 w-12 items-center justify-center rounded-md border border-zinc-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 text-violet-600 dark:text-violet-400">
+                          <FileText className="h-6 w-6" />
                         </div>
-                        <span className="mt-3 text-xs font-semibold tracking-wide text-slate-700 dark:text-neutral-200">
+                        <span className="mt-3 text-xs font-semibold tracking-wide text-zinc-700 dark:text-neutral-200">
                           {t.pdfPreviewLabel}
                         </span>
-                        <span className="mt-1 font-mono text-xs text-slate-500 dark:text-neutral-400 tabular-nums">
+                        <span className="mt-1 font-mono text-xs text-zinc-500 dark:text-neutral-400 tabular-nums">
                           {inspectResult.author}
                           {selectedQuality?.filesizeBytes
                             ? ` · ${formatBytes(selectedQuality.filesizeBytes)}`
@@ -731,18 +729,18 @@ export function DownloaderWorkspace({
                     {!isPdfResult &&
                       (!proxiedPreviewVideo || previewFailed) &&
                       inspectResult.durationSeconds !== null && (
-                        <div className="absolute right-3 bottom-3 rounded-md bg-black/85 px-2 py-0.5 font-mono text-xs font-medium text-white tabular-nums">
+                        <div className="absolute right-2.5 bottom-2.5 rounded-sm bg-black/85 px-2 py-0.5 font-mono text-xs font-medium text-white tabular-nums">
                           {formatDuration(inspectResult.durationSeconds)}
                         </div>
                       )}
                   </div>
 
-                  <h2 className="mt-5 font-display text-xl font-semibold text-slate-900 dark:text-white leading-snug">
+                  <h2 className="mt-5 font-display text-xl font-semibold text-zinc-950 dark:text-white leading-snug">
                     {inspectResult.title}
                   </h2>
 
-                  <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-500 dark:text-neutral-400">
-                    <span className="font-medium text-slate-700 dark:text-neutral-200">
+                  <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-zinc-500 dark:text-neutral-400">
+                    <span className="font-medium text-zinc-800 dark:text-neutral-200">
                       {inspectResult.platform}
                     </span>
                     <span aria-hidden="true">·</span>
@@ -759,16 +757,16 @@ export function DownloaderWorkspace({
                 </div>
 
                 <div className="lg:col-span-7">
-                  <div className="flex items-center justify-between gap-4 pb-3.5">
-                    <h3 className="text-sm font-semibold text-slate-900 dark:text-neutral-100">
+                  <div className="flex items-center justify-between gap-4 pb-3">
+                    <h3 className="text-sm font-semibold text-zinc-950 dark:text-neutral-100">
                       {t.selectQuality}
                     </h3>
-                    <span className="font-mono text-xs text-slate-500 dark:text-neutral-400 tabular-nums">
+                    <span className="font-mono text-xs text-zinc-500 dark:text-neutral-400 tabular-nums">
                       {inspectResult.qualities.length} {t.optionsCount}
                     </span>
                   </div>
 
-                  <div className="divide-y divide-slate-100 dark:divide-neutral-800/90 rounded-xl border border-slate-200 dark:border-neutral-800 overflow-hidden">
+                  <div className="divide-y divide-zinc-200 dark:divide-neutral-800 rounded-md border border-zinc-200 dark:border-neutral-800 overflow-hidden">
                     {inspectResult.qualities.map((quality) => {
                       const isSelected = quality.id === selectedQualityId;
                       const isPdfOption = quality.ext.toLowerCase() === 'pdf';
@@ -778,25 +776,25 @@ export function DownloaderWorkspace({
                           type="button"
                           disabled={isDownloading}
                           onClick={() => setSelectedQualityId(quality.id)}
-                          className={`relative flex w-full items-center justify-between gap-4 px-4 py-3.5 text-left transition-colors duration-150 ${
+                          className={`relative flex w-full items-center justify-between gap-4 px-4 py-3 text-left transition-colors duration-150 ${
                             isSelected
-                              ? 'text-slate-900 dark:text-white'
-                              : 'bg-white dark:bg-neutral-950 text-slate-700 dark:text-neutral-300 hover:bg-slate-50 dark:hover:bg-neutral-900'
+                              ? 'text-zinc-950 dark:text-white'
+                              : 'bg-white dark:bg-[#08080A] text-zinc-700 dark:text-neutral-300 hover:bg-zinc-50 dark:hover:bg-neutral-900/70'
                           } disabled:opacity-60`}
                         >
                           {isSelected && (
                             <motion.span
                               layoutId="quality-active-bg"
                               transition={{ type: 'spring', stiffness: 460, damping: 38 }}
-                              className="pointer-events-none absolute inset-0 bg-sky-50/90 dark:bg-sky-950/35"
+                              className="pointer-events-none absolute inset-0 bg-violet-50/90 dark:bg-violet-950/45 ring-1 ring-inset ring-violet-500/80 dark:ring-violet-600/80"
                             />
                           )}
                           <div className="relative z-10 flex items-center gap-3.5 min-w-0">
                             <span
                               className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border transition-colors ${
                                 isSelected
-                                  ? 'border-sky-600 bg-sky-600 dark:border-sky-500 dark:bg-sky-500 ring-4 ring-sky-600/15 dark:ring-sky-500/20'
-                                  : 'border-slate-300 dark:border-neutral-700 bg-white dark:bg-black'
+                                  ? 'border-violet-600 bg-violet-600 dark:border-violet-500 dark:bg-violet-500'
+                                  : 'border-zinc-300 dark:border-neutral-700 bg-white dark:bg-black'
                               }`}
                             >
                               {isSelected && <span className="h-1.5 w-1.5 rounded-full bg-white" />}
@@ -807,32 +805,32 @@ export function DownloaderWorkspace({
                                 <FileText
                                   className={`h-4 w-4 shrink-0 ${
                                     isSelected
-                                      ? 'text-sky-600 dark:text-sky-400'
-                                      : 'text-slate-400 dark:text-neutral-500'
+                                      ? 'text-violet-600 dark:text-violet-400'
+                                      : 'text-zinc-400 dark:text-neutral-500'
                                   }`}
                                 />
                               ) : quality.hasVideo ? (
                                 <Film
                                   className={`h-4 w-4 shrink-0 ${
                                     isSelected
-                                      ? 'text-sky-600 dark:text-sky-400'
-                                      : 'text-slate-400 dark:text-neutral-500'
+                                      ? 'text-violet-600 dark:text-violet-400'
+                                      : 'text-zinc-400 dark:text-neutral-500'
                                   }`}
                                 />
                               ) : (
                                 <Music
                                   className={`h-4 w-4 shrink-0 ${
                                     isSelected
-                                      ? 'text-sky-600 dark:text-sky-400'
-                                      : 'text-slate-400 dark:text-neutral-500'
+                                      ? 'text-violet-600 dark:text-violet-400'
+                                      : 'text-zinc-400 dark:text-neutral-500'
                                   }`}
                                 />
                               )}
                               <div className="min-w-0">
-                                <div className="text-sm font-semibold text-slate-900 dark:text-neutral-100 truncate">
+                                <div className="text-sm font-semibold text-zinc-950 dark:text-neutral-100 truncate">
                                   {quality.label}
                                 </div>
-                                <div className="text-xs text-slate-500 dark:text-neutral-400 flex items-center gap-1.5">
+                                <div className="text-xs text-zinc-500 dark:text-neutral-400 flex items-center gap-1.5">
                                   <span className="font-mono uppercase">{quality.ext}</span>
                                   <span aria-hidden="true">·</span>
                                   <span>
@@ -855,7 +853,7 @@ export function DownloaderWorkspace({
                             </div>
                           </div>
 
-                          <div className="relative z-10 font-mono text-xs font-medium text-slate-600 dark:text-neutral-300 tabular-nums whitespace-nowrap shrink-0">
+                          <div className="relative z-10 font-mono text-xs font-medium text-zinc-600 dark:text-neutral-300 tabular-nums whitespace-nowrap shrink-0">
                             {formatBytes(quality.filesizeBytes)}
                           </div>
                         </button>
@@ -864,25 +862,25 @@ export function DownloaderWorkspace({
                   </div>
 
                   {isPdfResult ? (
-                    <p className="mt-5 text-sm text-slate-600 dark:text-neutral-400">
+                    <p className="mt-5 text-sm text-zinc-600 dark:text-neutral-400">
                       {t.pdfDirectNotice}
                     </p>
                   ) : (
-                    <label className="mt-5 flex items-center gap-2.5 text-sm text-slate-600 dark:text-neutral-300 cursor-pointer select-none">
+                    <label className="mt-5 flex items-center gap-2.5 text-sm text-zinc-600 dark:text-neutral-300 cursor-pointer select-none">
                       <input
                         type="checkbox"
                         checked={autoSaveToDevice}
                         onChange={(e) => setAutoSaveToDevice(e.target.checked)}
-                        className="h-4 w-4 rounded border-slate-300 dark:border-neutral-700 bg-white dark:bg-black text-sky-600 focus:ring-sky-600"
+                        className="h-4 w-4 rounded-sm border-zinc-300 dark:border-neutral-700 bg-white dark:bg-black text-violet-600 focus:ring-violet-600"
                       />
                       <span>{t.autoSaveLabel}</span>
                     </label>
                   )}
 
                   {isDownloading && activeJob && (
-                    <div className="mt-6 rounded-xl border border-slate-200 dark:border-neutral-800 bg-slate-50 dark:bg-black p-4">
+                    <div className="mt-6 rounded-md border border-zinc-200 dark:border-neutral-800 bg-zinc-50 dark:bg-black p-4">
                       <div className="flex items-center justify-between gap-4 text-sm">
-                        <span className="font-medium text-slate-900 dark:text-neutral-100">
+                        <span className="font-medium text-zinc-900 dark:text-neutral-100">
                           {transferProgress !== null
                             ? isPdfResult
                               ? t.statusSavingDevice
@@ -893,14 +891,14 @@ export function DownloaderWorkspace({
                                 ? t.statusConnecting
                                 : t.statusDownloading}
                         </span>
-                        <span className="font-mono text-xs font-semibold text-sky-700 dark:text-sky-400 tabular-nums">
+                        <span className="font-mono text-xs font-semibold text-violet-700 dark:text-violet-400 tabular-nums">
                           {transferProgress !== null ? transferProgress : activeJob.progress}%
                         </span>
                       </div>
 
-                      <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-neutral-800">
+                      <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-neutral-800">
                         <motion.div
-                          className="h-full rounded-full bg-gradient-to-r from-sky-500 to-sky-400"
+                          className="h-full rounded-full bg-violet-600 dark:bg-violet-500"
                           animate={{
                             width: `${transferProgress !== null ? transferProgress : Math.max(4, activeJob.progress)}%`,
                           }}
@@ -908,7 +906,7 @@ export function DownloaderWorkspace({
                         />
                       </div>
 
-                      <div className="mt-3 flex items-center justify-between text-xs text-slate-500 dark:text-neutral-400">
+                      <div className="mt-3 flex items-center justify-between text-xs text-zinc-500 dark:text-neutral-400">
                         <span className="font-mono tabular-nums">
                           {activeJob.speedText || t.statusProcessing}
                           {activeJob.etaText ? ` · ETA ${activeJob.etaText}` : ''}
@@ -916,7 +914,7 @@ export function DownloaderWorkspace({
                         <button
                           type="button"
                           onClick={handleCancelDownload}
-                          className="font-medium text-slate-600 dark:text-neutral-300 hover:text-red-600 dark:hover:text-red-400 transition-colors"
+                          className="font-medium text-zinc-600 dark:text-neutral-300 hover:text-red-600 dark:hover:text-red-400 transition-colors"
                         >
                           {t.cancelBtn}
                         </button>
@@ -927,7 +925,7 @@ export function DownloaderWorkspace({
                   {downloadError && (
                     <div
                       role="alert"
-                      className="mt-5 flex items-start gap-2.5 rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/50 px-4 py-3 text-sm text-red-800 dark:text-red-200"
+                      className="mt-5 flex items-start gap-2.5 rounded-md border border-red-300 dark:border-red-900/60 bg-red-50 dark:bg-red-950/50 px-4 py-3 text-sm text-red-800 dark:text-red-200"
                     >
                       <AlertCircle className="mt-0.5 h-4 w-4 text-red-600 dark:text-red-400 shrink-0" />
                       <span>{downloadError}</span>
@@ -937,7 +935,7 @@ export function DownloaderWorkspace({
                   {storageWarning && (
                     <div
                       role="status"
-                      className="mt-5 flex items-start gap-2.5 rounded-xl border border-amber-200 dark:border-amber-900/60 bg-amber-50 dark:bg-amber-950/50 px-4 py-3 text-sm text-amber-900 dark:text-amber-200"
+                      className="mt-5 flex items-start gap-2.5 rounded-md border border-amber-300 dark:border-amber-900/60 bg-amber-50 dark:bg-amber-950/50 px-4 py-3 text-sm text-amber-900 dark:text-amber-200"
                     >
                       <AlertCircle className="mt-0.5 h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0" />
                       <span>{storageWarning}</span>
@@ -945,7 +943,7 @@ export function DownloaderWorkspace({
                   )}
 
                   {completedPdf && !isDownloading && (
-                    <div className="mt-5 flex items-center gap-2.5 rounded-xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50 dark:bg-emerald-950/40 px-4 py-3.5 text-sm text-emerald-900 dark:text-emerald-200">
+                    <div className="mt-5 flex items-center gap-2.5 rounded-md border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50 dark:bg-emerald-950/40 px-4 py-3.5 text-sm text-emerald-900 dark:text-emerald-200">
                       <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                       <span>
                         {t.pdfDownloadedPrefix} <strong>{completedPdf.filename}</strong> (
@@ -955,7 +953,7 @@ export function DownloaderWorkspace({
                   )}
 
                   {completedRecord && !isDownloading && (
-                    <div className="mt-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50 dark:bg-emerald-950/40 px-4 py-3.5">
+                    <div className="mt-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-md border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50 dark:bg-emerald-950/40 px-4 py-3.5">
                       <div className="flex items-center gap-2.5 text-sm text-emerald-900 dark:text-emerald-200">
                         <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                         <span>
@@ -967,7 +965,7 @@ export function DownloaderWorkspace({
                         <button
                           type="button"
                           onClick={() => triggerBrowserFileDownload(completedRecord.blob, completedRecord.filename)}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 dark:border-emerald-800 bg-white dark:bg-black px-3 py-2 text-xs font-medium text-emerald-800 dark:text-emerald-200 hover:bg-emerald-100/70 dark:hover:bg-emerald-950 transition-colors whitespace-nowrap shrink-0"
+                          className="inline-flex items-center gap-1.5 rounded-sm border border-emerald-300 dark:border-emerald-800 bg-white dark:bg-black px-3 py-1.5 text-xs font-medium text-emerald-800 dark:text-emerald-200 hover:bg-emerald-100/70 dark:hover:bg-emerald-950 transition-colors whitespace-nowrap shrink-0"
                         >
                           <Download className="h-3.5 w-3.5" />
                           <span>{t.saveToDevice}</span>
@@ -975,7 +973,7 @@ export function DownloaderWorkspace({
                         <button
                           type="button"
                           onClick={() => onPlaySavedVideo(completedRecord)}
-                          className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-800 transition-colors whitespace-nowrap shrink-0"
+                          className="inline-flex items-center gap-1.5 rounded-sm bg-emerald-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800 transition-colors whitespace-nowrap shrink-0"
                         >
                           <Play className="h-3.5 w-3.5" />
                           <span>{t.playNow}</span>
@@ -990,7 +988,7 @@ export function DownloaderWorkspace({
                         type="button"
                         disabled={!selectedQuality}
                         onClick={handleStartDownload}
-                        className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-xl bg-slate-900 dark:bg-gradient-to-b dark:from-sky-500 dark:to-sky-600 px-7 py-3.5 text-sm font-semibold text-white shadow-[0_6px_18px_-4px_rgba(15,23,42,0.28)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_6px_18px_rgba(2,132,199,0.3)] hover:bg-slate-800 dark:hover:from-sky-400 dark:hover:to-sky-600 active:scale-[0.985] disabled:opacity-50 transition-all whitespace-nowrap shrink-0"
+                        className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-md bg-zinc-950 dark:bg-white px-6 py-3 text-sm font-semibold text-white dark:text-black hover:bg-zinc-800 dark:hover:bg-neutral-200 active:scale-[0.985] disabled:opacity-50 transition-all whitespace-nowrap shrink-0"
                       >
                         <Download className="h-4 w-4" />
                         <span>
