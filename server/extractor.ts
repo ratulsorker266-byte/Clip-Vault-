@@ -1960,13 +1960,94 @@ async function tryYouTubePipedFallback(parsedUrl: URL): Promise<VideoInspectResu
   }
 }
 
+async function tryYouTubeOEmbedFallback(parsedUrl: URL): Promise<VideoInspectResult | null> {
+  const videoId = extractYouTubeVideoId(parsedUrl);
+  if (!videoId) return null;
+
+  try {
+    const res = await fetch(`https://www.youtube.com/oembed?url=${encodeURIComponent(parsedUrl.toString())}&format=json`, {
+      signal: AbortSignal.timeout(5000),
+      headers: { 'User-Agent': BROWSER_USER_AGENT, Accept: 'application/json' },
+    });
+    if (!res.ok) return null;
+
+    const data = (await res.json()) as {
+      title?: string;
+      author_name?: string;
+      thumbnail_url?: string;
+    };
+
+    const title = data.title?.trim() || 'YouTube Video';
+    const author = data.author_name?.trim() || 'YouTube';
+    let safeThumb: string | null = null;
+    if (data.thumbnail_url) {
+      try {
+        await validateExternalUrl(data.thumbnail_url);
+        safeThumb = data.thumbnail_url;
+      } catch {
+        safeThumb = null;
+      }
+    }
+
+    const embedUrl = `https://www.youtube.com/embed/${videoId}`;
+    const thumbBest = `https://i.ytimg.com/vi/${videoId}/maxresdefault.jpg`;
+
+    const qualities: QualityOption[] = [
+      {
+        id: 'yt-oembed-hd',
+        label: 'Best Available HD (YouTube)',
+        resolution: '1080p',
+        height: 1080,
+        ext: 'mp4',
+        formatSelector: 'bestvideo+bestaudio/best',
+        filesizeBytes: null,
+        hasVideo: true,
+        hasAudio: true,
+        fps: null,
+        strategy: 'ytdlp',
+        directUrl: parsedUrl.toString(),
+        durationSeconds: null,
+      },
+      {
+        id: 'yt-oembed-mp3',
+        label: 'Audio Only (MP3)',
+        resolution: 'Audio',
+        height: 0,
+        ext: 'mp3',
+        formatSelector: 'bestaudio/best',
+        filesizeBytes: null,
+        hasVideo: false,
+        hasAudio: true,
+        fps: null,
+        strategy: 'ytdlp',
+        directUrl: parsedUrl.toString(),
+        durationSeconds: null,
+      },
+    ];
+
+    return {
+      sourceUrl: parsedUrl.toString(),
+      title,
+      author,
+      platform: 'YouTube',
+      durationSeconds: null,
+      thumbnailUrl: safeThumb || thumbBest,
+      previewVideoUrl: embedUrl,
+      qualities,
+    };
+  } catch {
+    return null;
+  }
+}
+
 async function runPlatformFallbacks(parsedUrl: URL): Promise<VideoInspectResult | null> {
   return (
     (await tryVimeoFallback(parsedUrl)) ||
     (await tryTikTokFallback(parsedUrl)) ||
     (await tryTwitterFallback(parsedUrl)) ||
     (await tryRedditFallback(parsedUrl)) ||
-    (await tryYouTubePipedFallback(parsedUrl))
+    (await tryYouTubePipedFallback(parsedUrl)) ||
+    (await tryYouTubeOEmbedFallback(parsedUrl))
   );
 }
 
