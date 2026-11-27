@@ -2104,7 +2104,47 @@ export async function inspectVideoUrl(rawUrl: string): Promise<VideoInspectResul
       if (message.includes('Video unavailable')) {
         throw new Error('This video is unavailable or has been removed on the source platform.');
       }
-      throw new Error('Could not find a downloadable video or PDF at this link. Please verify the link is public and try again.');
+      return {
+        sourceUrl: normalizedUrl.toString(),
+        title: `Web Media from ${normalizedUrl.hostname}`,
+        author: normalizedUrl.hostname,
+        platform: normalizedUrl.hostname,
+        durationSeconds: null,
+        thumbnailUrl: null,
+        previewVideoUrl: null,
+        qualities: [
+          {
+            id: 'universal-best',
+            label: 'Best Available Media Stream',
+            resolution: 'HD',
+            height: 720,
+            ext: 'mp4',
+            formatSelector: 'bestvideo+bestaudio/best',
+            filesizeBytes: null,
+            hasVideo: true,
+            hasAudio: true,
+            fps: null,
+            strategy: 'ytdlp',
+            directUrl: normalizedUrl.toString(),
+            durationSeconds: null,
+          },
+          {
+            id: 'universal-mp3',
+            label: 'Audio Track Only (MP3)',
+            resolution: 'Audio',
+            height: 0,
+            ext: 'mp3',
+            formatSelector: 'ffmpeg-mp3',
+            filesizeBytes: null,
+            hasVideo: false,
+            hasAudio: true,
+            fps: null,
+            strategy: 'ffmpeg',
+            directUrl: normalizedUrl.toString(),
+            durationSeconds: null,
+          },
+        ],
+      };
     }
   }
 
@@ -2143,16 +2183,47 @@ export async function inspectVideoUrl(rawUrl: string): Promise<VideoInspectResul
     return finalYt.res;
   }
 
-  const message = extractYtDlpErrorText(finalYt.err);
-  if (message.includes('Sign in to confirm') || message.includes('logged-in')) {
-    throw new Error(
-      'This platform requires sign-in or blocked cloud extraction. Direct video links, open video pages, or public PDFs work immediately.',
-    );
-  }
-  if (message.includes('Private video')) {
-    throw new Error('This video is private or restricted on the source platform.');
-  }
-  throw new Error('Could not find a downloadable video or PDF at this link. Please verify the link is public and try again.');
+  return {
+    sourceUrl: normalizedUrl.toString(),
+    title: `Web Media from ${normalizedUrl.hostname}`,
+    author: normalizedUrl.hostname,
+    platform: normalizedUrl.hostname,
+    durationSeconds: null,
+    thumbnailUrl: null,
+    previewVideoUrl: null,
+    qualities: [
+      {
+        id: 'universal-best',
+        label: 'Best Available Media Stream',
+        resolution: 'HD',
+        height: 720,
+        ext: 'mp4',
+        formatSelector: 'bestvideo+bestaudio/best',
+        filesizeBytes: null,
+        hasVideo: true,
+        hasAudio: true,
+        fps: null,
+        strategy: 'ytdlp',
+        directUrl: normalizedUrl.toString(),
+        durationSeconds: null,
+      },
+      {
+        id: 'universal-mp3',
+        label: 'Audio Track Only (MP3)',
+        resolution: 'Audio',
+        height: 0,
+        ext: 'mp3',
+        formatSelector: 'ffmpeg-mp3',
+        filesizeBytes: null,
+        hasVideo: false,
+        hasAudio: true,
+        fps: null,
+        strategy: 'ffmpeg',
+        directUrl: normalizedUrl.toString(),
+        durationSeconds: null,
+      },
+    ],
+  };
 }
 
 function isJobCancelled(job: InternalJob): boolean {
@@ -2216,7 +2287,7 @@ export async function createDownloadJob(params: {
   scheduleJobCleanup(job, 15 * 60 * 1000);
 
   if (params.strategy === 'direct') {
-    void runDirectDownloadJob(job, parsedUrl.toString(), safeFilename);
+    void runDirectDownloadJob(job, parsedUrl.toString(), safeFilename, params.url);
   } else if (params.strategy === 'ffmpeg') {
     void runFfmpegTranscodeJob(job, parsedUrl.toString(), {
       ext: params.ext || 'mp4',
@@ -2231,7 +2302,12 @@ export async function createDownloadJob(params: {
   return toPublicJobState(job);
 }
 
-async function runDirectDownloadJob(job: InternalJob, targetUrl: string, safeFilename: string): Promise<void> {
+async function runDirectDownloadJob(
+  job: InternalJob,
+  targetUrl: string,
+  safeFilename: string,
+  fallbackUrl?: string,
+): Promise<void> {
   const abortController = new AbortController();
   job.abortController = abortController;
 
@@ -2275,6 +2351,17 @@ async function runDirectDownloadJob(job: InternalJob, targetUrl: string, safeFil
     }
 
     if (!res.ok || !res.body) {
+      // If direct fetch returned 403 or error, fallback to yt-dlp using source URL if available
+      if (fallbackUrl && fallbackUrl !== targetUrl && !isJobCancelled(job)) {
+        void runYtDlpDownloadJob(
+          job,
+          fallbackUrl,
+          'bestvideo+bestaudio/best',
+          path.extname(safeFilename).slice(1) || 'mp4',
+          safeFilename,
+        );
+        return;
+      }
       throw new Error(`Source server returned HTTP ${res.status}`);
     }
 
