@@ -211,19 +211,24 @@ export async function syncSavedDownloadToCloud(
 ): Promise<void> {
   const downloadPath = `users/${uid}/downloads/${record.id}`;
   try {
+    const downloadRef = doc(db, 'users', uid, 'downloads', record.id);
+    const existingSnap = await getDoc(downloadRef);
+    const rawSourceUrl = safeText(record.sourceUrl, 'https://example.com', 2048);
+    const validSourceUrl = rawSourceUrl.length >= 8 ? rawSourceUrl : 'https://example.com';
+
     const payload: Record<string, unknown> = {
       id: record.id,
       uid,
       title: safeText(record.title, 'Saved Video', 200),
       author: safeText(record.author, 'Unknown', 120),
       platform: safeText(record.platform, 'Web', 80),
-      sourceUrl: safeText(record.sourceUrl, 'https://example.com', 2048),
+      sourceUrl: validSourceUrl,
       qualityLabel: safeText(record.qualityLabel, 'Original', 80),
       resolution: safeText(record.resolution, 'HD', 40),
       format: safeText(record.format, 'MP4', 16),
-      fileSize: Math.max(0, Math.round(record.fileSize || 0)),
+      fileSize: Math.max(0, Math.min(21474836480, Math.round(record.fileSize || 0))),
       filename: safeText(record.filename, 'clipvault-video.mp4', 200),
-      downloadedAt: Math.round(record.downloadedAt || Date.now()),
+      downloadedAt: Math.max(1, Math.round(record.downloadedAt || Date.now())),
       createdAt: serverTimestamp(),
     };
 
@@ -232,14 +237,16 @@ export async function syncSavedDownloadToCloud(
       Number.isFinite(record.durationSeconds) &&
       record.durationSeconds >= 0
     ) {
-      payload.durationSeconds = Math.round(record.durationSeconds);
+      payload.durationSeconds = Math.min(864000, Math.round(record.durationSeconds));
     }
 
-    await setDoc(doc(db, 'users', uid, 'downloads', record.id), payload);
-    await updateDoc(doc(db, 'users', uid), {
-      totalDownloads: increment(1),
-      updatedAt: serverTimestamp(),
-    });
+    if (!existingSnap.exists()) {
+      await setDoc(downloadRef, payload);
+      await updateDoc(doc(db, 'users', uid), {
+        totalDownloads: increment(1),
+        updatedAt: serverTimestamp(),
+      });
+    }
   } catch (err) {
     handleFirestoreError(err, OperationType.CREATE, downloadPath);
   }

@@ -22,12 +22,34 @@ import {
   clearAllSavedVideos,
   deleteSavedVideo,
   getAllSavedVideos,
+  requestPersistentStorage,
   updateSavedVideoTitle,
 } from './lib/galleryDb';
 import { COPY } from './lib/i18n';
 import type { CloudDownloadMeta, SavedVideoRecord, UserProfileRecord } from './types/video';
 
 const THEME_STORAGE_KEY = 'clipvault_theme_v1';
+const PROFILE_READY_KEY_PREFIX = 'clipvault_profile_ready_';
+
+function hasCachedProfileReady(uid: string): boolean {
+  try {
+    return localStorage.getItem(`${PROFILE_READY_KEY_PREFIX}${uid}`) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function setCachedProfileReady(uid: string, ready: boolean): void {
+  try {
+    if (ready) {
+      localStorage.setItem(`${PROFILE_READY_KEY_PREFIX}${uid}`, '1');
+    } else {
+      localStorage.removeItem(`${PROFILE_READY_KEY_PREFIX}${uid}`);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 export default function App() {
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
@@ -52,6 +74,7 @@ export default function App() {
   const [profileReady, setProfileReady] = useState(false);
   const [userProfile, setUserProfile] = useState<UserProfileRecord | null>(null);
   const [cloudDownloads, setCloudDownloads] = useState<CloudDownloadMeta[]>([]);
+  const [cloudLoaded, setCloudLoaded] = useState(false);
   const [authLoading, setAuthLoading] = useState(false);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -60,6 +83,7 @@ export default function App() {
 
   const urlInputRef = useRef<HTMLInputElement | null>(null);
   const signingInViaPopupRef = useRef(false);
+  const backfilledIdsRef = useRef<Set<string>>(new Set());
 
   useLayoutEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark');
@@ -67,6 +91,7 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
+    void requestPersistentStorage();
     getAllSavedVideos()
       .then((items) => {
         if (active) setSavedVideos(items);
@@ -92,8 +117,10 @@ export default function App() {
 
       if (!user) {
         setProfileReady(false);
+        setCloudLoaded(false);
         setUserProfile(null);
         setCloudDownloads([]);
+        backfilledIdsRef.current.clear();
         return;
       }
 
@@ -101,14 +128,21 @@ export default function App() {
         return;
       }
 
-      setProfileReady(false);
+      const cached = hasCachedProfileReady(user.uid);
+      if (cached) {
+        setProfileReady(true);
+      } else {
+        setProfileReady(false);
+      }
+
       void ensureUserProfile(user)
         .then(() => {
+          setCachedProfileReady(user.uid, true);
           if (!cancelled) setProfileReady(true);
         })
         .catch((err) => {
           console.error('Failed to ensure profile:', err);
-          if (!cancelled) {
+          if (!cancelled && !cached) {
             setAuthError(
               err instanceof Error ? err.message : 'Unable to verify your account profile.',
             );
@@ -137,7 +171,10 @@ export default function App() {
 
     const unsubDownloads = subscribeUserDownloads(
       firebaseUser.uid,
-      (items) => setCloudDownloads(items),
+      (items) => {
+        setCloudDownloads(items);
+        setCloudLoaded(true);
+      },
       (err) => {
         console.error('Downloads listener error:', err);
       },
@@ -149,6 +186,27 @@ export default function App() {
     };
   }, [authReady, firebaseUser, profileReady]);
 
+  useEffect(() => {
+    if (!firebaseUser || !profileReady || isLoadingGallery || !cloudLoaded || savedVideos.length === 0) {
+      return;
+    }
+
+    const cloudIds = new Set(cloudDownloads.map((item) => item.id));
+    const missingFromCloud = savedVideos.filter(
+      (video) => !cloudIds.has(video.id) && !backfilledIdsRef.current.has(video.id),
+    );
+
+    if (missingFromCloud.length === 0) return;
+
+    for (const video of missingFromCloud) {
+      backfilledIdsRef.current.add(video.id);
+      void syncSavedDownloadToCloud(firebaseUser.uid, video).catch((err) => {
+        backfilledIdsRef.current.delete(video.id);
+        console.error('Backfill cloud sync failed:', err);
+      });
+    }
+  }, [firebaseUser, profileReady, isLoadingGallery, cloudLoaded, savedVideos, cloudDownloads]);
+
   const handleSignInGoogle = async () => {
     if (authLoading) return;
     setAuthLoading(true);
@@ -159,6 +217,7 @@ export default function App() {
 
     try {
       const { user, isNewAccount } = await signInWithGoogleAccount();
+      setCachedProfileReady(user.uid, true);
       setFirebaseUser(user);
       setProfileReady(true);
 
@@ -201,6 +260,10 @@ export default function App() {
   const handleSignOut = async () => {
     setAuthError(null);
     setAuthNotice(null);
+    if (firebaseUser) {
+      setCachedProfileReady(firebaseUser.uid, false);
+    }
+    backfilledIdsRef.current.clear();
     try {
       await signOutAccount();
     } catch (err) {
@@ -220,7 +283,9 @@ export default function App() {
   const handleVideoSaved = (record: SavedVideoRecord) => {
     setSavedVideos((prev) => [record, ...prev.filter((item) => item.id !== record.id)]);
     if (firebaseUser && profileReady) {
+      backfilledIdsRef.current.add(record.id);
       void syncSavedDownloadToCloud(firebaseUser.uid, record).catch((err) => {
+        backfilledIdsRef.current.delete(record.id);
         console.error('Cloud sync failed:', err);
       });
     }
@@ -283,7 +348,7 @@ export default function App() {
 
   return (
     <MotionConfig reducedMotion="user">
-      {!authReady ? (
+      {!authReady || (firebaseUser && !profileReady) ? (
         <div className="min-h-screen flex items-center justify-center bg-white dark:bg-black transition-colors">
           <div className="flex flex-col items-center gap-3">
             <BrandLogo size={44} />
@@ -292,7 +357,7 @@ export default function App() {
             </span>
           </div>
         </div>
-      ) : !firebaseUser || !profileReady ? (
+      ) : !firebaseUser ? (
         <AuthGate
           theme={theme}
           authLoading={authLoading}

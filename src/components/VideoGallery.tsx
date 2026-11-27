@@ -99,7 +99,7 @@ export function VideoGallery({
     const localIds = new Set(videos.map((v) => v.id));
 
     const localEntries: GalleryEntry[] = videos.map((v) => {
-      const isAudio = v.height === 0 || v.mimeType.startsWith('audio/');
+      const isAudio = v.height === 0 || (v.mimeType || '').startsWith('audio/');
       return {
         kind: 'local',
         id: v.id,

@@ -21,7 +21,21 @@ function openGalleryDb(): Promise<IDBDatabase> {
   });
 }
 
+export async function requestPersistentStorage(): Promise<boolean> {
+  try {
+    if (typeof navigator !== 'undefined' && navigator.storage?.persist) {
+      const already = await navigator.storage.persisted();
+      if (already) return true;
+      return await navigator.storage.persist();
+    }
+  } catch {
+    // Ignore unsupported environments
+  }
+  return false;
+}
+
 export async function saveVideoToGallery(record: SavedVideoRecord): Promise<void> {
+  void requestPersistentStorage();
   const db = await openGalleryDb();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_NAME, 'readwrite');
@@ -33,6 +47,10 @@ export async function saveVideoToGallery(record: SavedVideoRecord): Promise<void
     tx.onerror = () => {
       db.close();
       reject(tx.error || new Error('Failed to save video into gallery.'));
+    };
+    tx.onabort = () => {
+      db.close();
+      reject(tx.error || new Error('Saving video to gallery was aborted.'));
     };
   });
 }
