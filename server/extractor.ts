@@ -12,6 +12,7 @@ const execFileAsync = promisify(execFile);
 const BIN_DIR = '/tmp/clipvault-bin';
 const YTDLP_PATH = path.join(BIN_DIR, 'yt-dlp');
 const DOWNLOAD_ROOT = '/tmp/clipvault-downloads';
+const SERVICE_USER_AGENT = 'Mozilla/5.0 (compatible; ClipVault/1.0)';
 const BROWSER_USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
@@ -60,6 +61,7 @@ export interface QualityOption {
 }
 
 export interface VideoInspectResult {
+  kind?: 'video' | 'audio' | 'pdf';
   sourceUrl: string;
   title: string;
   author: string;
@@ -187,6 +189,8 @@ function getMimeType(ext: string): string {
       return 'audio/ogg';
     case 'wav':
       return 'audio/wav';
+    case 'pdf':
+      return 'application/pdf';
     default:
       return 'video/mp4';
   }
@@ -389,9 +393,24 @@ function buildDirectAndTranscodeQualities(params: {
   return options;
 }
 
+function extractFilenameFromDisposition(header: string | null): string | null {
+  if (!header) return null;
+  const utf8Match = header.match(/filename\*=UTF-8''([^;\r\n]+)/i);
+  if (utf8Match?.[1]) {
+    try {
+      return decodeURIComponent(utf8Match[1].replace(/["']/g, '').trim());
+    } catch {
+      // Fall through to plain filename
+    }
+  }
+  const plainMatch = header.match(/filename="?([^";\r\n]+)"?/i);
+  return plainMatch?.[1]?.trim() || null;
+}
+
 async function tryDirectMediaInspect(parsedUrl: URL): Promise<VideoInspectResult | null> {
   const pathExt = getExtFromPath(parsedUrl.pathname);
-  const looksLikeDirectFile = DIRECT_VIDEO_EXTS.has(pathExt) || DIRECT_AUDIO_EXTS.has(pathExt);
+  const looksLikeDirectFile =
+    DIRECT_VIDEO_EXTS.has(pathExt) || DIRECT_AUDIO_EXTS.has(pathExt) || pathExt === 'pdf';
 
   try {
     const controller = new AbortController();
@@ -400,12 +419,25 @@ async function tryDirectMediaInspect(parsedUrl: URL): Promise<VideoInspectResult
       method: 'HEAD',
       signal: controller.signal,
       headers: {
-        'User-Agent': BROWSER_USER_AGENT,
+        'User-Agent': SERVICE_USER_AGENT,
         Accept: '*/*',
       },
     });
 
     if (res.status === 400 || res.status === 403 || res.status === 405 || res.status === 501) {
+      void res.body?.cancel();
+      res = await safeFetch(parsedUrl.toString(), {
+        method: 'GET',
+        signal: controller.signal,
+        headers: {
+          'User-Agent': SERVICE_USER_AGENT,
+          Accept: '*/*',
+          Range: 'bytes=0-0',
+        },
+      });
+    }
+
+    if (res.status === 403) {
       void res.body?.cancel();
       res = await safeFetch(parsedUrl.toString(), {
         method: 'GET',
@@ -421,12 +453,21 @@ async function tryDirectMediaInspect(parsedUrl: URL): Promise<VideoInspectResult
     void res.body?.cancel();
 
     const contentType = (res.headers.get('content-type') || '').toLowerCase();
+    const contentDisposition = res.headers.get('content-disposition') || '';
+    const dispositionFilename = extractFilenameFromDisposition(contentDisposition);
+    const isPdf =
+      contentType.includes('application/pdf') ||
+      contentType.includes('application/x-pdf') ||
+      (pathExt === 'pdf' && !contentType.includes('text/html')) ||
+      Boolean(dispositionFilename && dispositionFilename.toLowerCase().endsWith('.pdf'));
+
     const isHlsContentType =
       contentType.includes('mpegurl') || pathExt === 'm3u8';
     const isMediaContentType =
       contentType.startsWith('video/') ||
       contentType.startsWith('audio/') ||
       isHlsContentType ||
+      isPdf ||
       (looksLikeDirectFile && contentType.includes('octet-stream'));
 
     if (!res.ok || (!isMediaContentType && !looksLikeDirectFile)) {
@@ -446,6 +487,44 @@ async function tryDirectMediaInspect(parsedUrl: URL): Promise<VideoInspectResult
       filesizeBytes = contentLengthHeader ? Number.parseInt(contentLengthHeader, 10) : null;
     }
 
+    const finalUrl = res.url || parsedUrl.toString();
+    const rawSegment =
+      dispositionFilename || decodeURIComponent(new URL(finalUrl).pathname.split('/').pop() || '');
+
+    if (isPdf) {
+      const cleanPdfTitle =
+        rawSegment.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ').trim() || 'PDF Document';
+      const validSize = Number.isFinite(filesizeBytes) && filesizeBytes! > 0 ? filesizeBytes : null;
+
+      return {
+        kind: 'pdf',
+        sourceUrl: parsedUrl.toString(),
+        title: cleanPdfTitle,
+        author: parsedUrl.hostname.replace(/^www\./, ''),
+        platform: 'PDF Document',
+        durationSeconds: null,
+        thumbnailUrl: null,
+        previewVideoUrl: null,
+        qualities: [
+          {
+            id: 'direct-pdf',
+            label: 'Original PDF Document',
+            resolution: 'PDF',
+            height: 0,
+            ext: 'pdf',
+            formatSelector: 'direct',
+            filesizeBytes: validSize,
+            hasVideo: false,
+            hasAudio: false,
+            fps: null,
+            strategy: 'direct',
+            directUrl: finalUrl,
+            durationSeconds: null,
+          },
+        ],
+      };
+    }
+
     const resolvedExt = isHlsContentType
       ? 'm3u8'
       : contentType.includes('webm')
@@ -459,8 +538,6 @@ async function tryDirectMediaInspect(parsedUrl: URL): Promise<VideoInspectResult
               : pathExt || 'mp4';
 
     const isAudio = DIRECT_AUDIO_EXTS.has(resolvedExt) || contentType.startsWith('audio/');
-    const finalUrl = res.url || parsedUrl.toString();
-    const rawSegment = decodeURIComponent(parsedUrl.pathname.split('/').pop() || '');
     const cleanTitle =
       rawSegment.replace(/\.[a-z0-9]{2,5}$/i, '').replace(/[_-]+/g, ' ').trim() ||
       'Direct Media File';
@@ -475,6 +552,7 @@ async function tryDirectMediaInspect(parsedUrl: URL): Promise<VideoInspectResult
     });
 
     return {
+      kind: isAudio ? 'audio' : 'video',
       sourceUrl: parsedUrl.toString(),
       title: cleanTitle,
       author: parsedUrl.hostname.replace(/^www\./, ''),
@@ -747,6 +825,37 @@ async function tryHtmlFallbackInspect(parsedUrl: URL): Promise<VideoInspectResul
     }
 
     if (uniqueMediaUrls.size === 0) {
+      // Check for embedded or linked PDF documents on the page (e.g., arXiv, academic, docs pages)
+      const pdfCandidates: string[] = [];
+      const citationPdf = $('meta[name="citation_pdf_url"]').attr('content')?.trim();
+      if (citationPdf) pdfCandidates.push(citationPdf);
+      $('embed[type="application/pdf"], object[type="application/pdf"], iframe, a[href]').each(
+        (_, el) => {
+          const raw =
+            $(el).attr('src')?.trim() ||
+            $(el).attr('data')?.trim() ||
+            $(el).attr('href')?.trim();
+          if (raw && /\.pdf(?:$|\?|#)/i.test(raw)) {
+            pdfCandidates.push(raw);
+          }
+        },
+      );
+
+      for (const candidate of pdfCandidates.slice(0, 5)) {
+        try {
+          const absPdf = new URL(candidate, parsedUrl);
+          await validateExternalUrl(absPdf.toString());
+          const pdfResult = await tryDirectMediaInspect(absPdf);
+          if (pdfResult && pdfResult.kind === 'pdf') {
+            return {
+              ...pdfResult,
+              title: pageTitle !== 'Web Video' ? pageTitle : pdfResult.title,
+            };
+          }
+        } catch {
+          // Ignore invalid candidate
+        }
+      }
       return null;
     }
 
@@ -976,13 +1085,24 @@ async function runDirectDownloadJob(job: InternalJob, targetUrl: string, safeFil
   job.abortController = abortController;
 
   try {
-    const res = await safeFetch(targetUrl, {
+    let res = await safeFetch(targetUrl, {
       signal: abortController.signal,
       headers: {
-        'User-Agent': BROWSER_USER_AGENT,
+        'User-Agent': SERVICE_USER_AGENT,
         Accept: '*/*',
       },
     });
+
+    if (res.status === 403) {
+      void res.body?.cancel();
+      res = await safeFetch(targetUrl, {
+        signal: abortController.signal,
+        headers: {
+          'User-Agent': BROWSER_USER_AGENT,
+          Accept: '*/*',
+        },
+      });
+    }
 
     if (!res.ok || !res.body) {
       throw new Error(`Source server returned HTTP ${res.status}`);

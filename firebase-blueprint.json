@@ -1,0 +1,128 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated ClipVault user profile created via Google Sign-In.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 320
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 1024
+        },
+        "totalDownloads": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "displayName", "totalDownloads", "createdAt", "updatedAt"]
+    },
+    "SavedDownloadMeta": {
+      "title": "SavedDownloadMeta",
+      "description": "Cloud-synced metadata record for a user's saved video or audio download (binary blob stays in local IndexedDB).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "author": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "platform": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "sourceUrl": {
+          "type": "string",
+          "maxLength": 2048
+        },
+        "qualityLabel": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "resolution": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "format": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "fileSize": {
+          "type": "integer"
+        },
+        "durationSeconds": {
+          "type": "integer"
+        },
+        "filename": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "downloadedAt": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "uid",
+        "title",
+        "author",
+        "platform",
+        "sourceUrl",
+        "qualityLabel",
+        "resolution",
+        "format",
+        "fileSize",
+        "filename",
+        "downloadedAt",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user account profile document created on first Google Sign-In."
+    },
+    "/users/{userId}/downloads/{downloadId}": {
+      "schema": { "$ref": "#/entities/SavedDownloadMeta" },
+      "description": "User-owned saved video and audio metadata records synced across devices."
+    }
+  }
+}

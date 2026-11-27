@@ -1,31 +1,35 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { onAuthStateChanged, type User } from 'firebase/auth';
+import { MotionConfig } from 'motion/react';
+import { AuthGate } from './components/AuthGate';
 import { BrandLogo } from './components/BrandLogo';
 import { DownloaderWorkspace } from './components/DownloaderWorkspace';
 import { Header } from './components/Header';
 import { VideoGallery } from './components/VideoGallery';
 import { VideoPlayerModal } from './components/VideoPlayerModal';
 import {
+  auth,
+  deleteCloudDownloadMeta,
+  ensureUserProfile,
+  renameCloudDownloadTitle,
+  signInWithGoogleAccount,
+  signOutAccount,
+  subscribeUserDownloads,
+  subscribeUserProfile,
+  syncSavedDownloadToCloud,
+} from './lib/firebase';
+import {
   clearAllSavedVideos,
   deleteSavedVideo,
   getAllSavedVideos,
   updateSavedVideoTitle,
 } from './lib/galleryDb';
-import type { AppLocale } from './lib/i18n';
-import type { SavedVideoRecord } from './types/video';
+import { COPY } from './lib/i18n';
+import type { CloudDownloadMeta, SavedVideoRecord, UserProfileRecord } from './types/video';
 
-const LOCALE_STORAGE_KEY = 'clipvault_locale_v1';
 const THEME_STORAGE_KEY = 'clipvault_theme_v1';
 
 export default function App() {
-  const [locale, setLocale] = useState<AppLocale>(() => {
-    try {
-      const saved = localStorage.getItem(LOCALE_STORAGE_KEY);
-      return saved === 'bn' ? 'bn' : 'en';
-    } catch {
-      return 'en';
-    }
-  });
-
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     try {
       const saved = localStorage.getItem(THEME_STORAGE_KEY);
@@ -43,7 +47,18 @@ export default function App() {
   const [isLoadingGallery, setIsLoadingGallery] = useState(true);
   const [activePlayerRecord, setActivePlayerRecord] = useState<SavedVideoRecord | null>(null);
 
+  const [authReady, setAuthReady] = useState(false);
+  const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+  const [profileReady, setProfileReady] = useState(false);
+  const [userProfile, setUserProfile] = useState<UserProfileRecord | null>(null);
+  const [cloudDownloads, setCloudDownloads] = useState<CloudDownloadMeta[]>([]);
+  const [authLoading, setAuthLoading] = useState(false);
+  const [authNotice, setAuthNotice] = useState<string | null>(null);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [pendingInspect, setPendingInspect] = useState<{ url: string; nonce: number } | null>(null);
+
   const urlInputRef = useRef<HTMLInputElement | null>(null);
+  const signingInViaPopupRef = useRef(false);
 
   useLayoutEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark');
@@ -67,12 +82,116 @@ export default function App() {
     };
   }, []);
 
-  const handleChangeLocale = (next: AppLocale) => {
-    setLocale(next);
+  useEffect(() => {
+    let cancelled = false;
+
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      setFirebaseUser(user);
+      setAuthReady(true);
+
+      if (!user) {
+        setProfileReady(false);
+        setUserProfile(null);
+        setCloudDownloads([]);
+        return;
+      }
+
+      if (signingInViaPopupRef.current) {
+        return;
+      }
+
+      setProfileReady(false);
+      void ensureUserProfile(user)
+        .then(() => {
+          if (!cancelled) setProfileReady(true);
+        })
+        .catch((err) => {
+          console.error('Failed to ensure profile:', err);
+          if (!cancelled) {
+            setAuthError(
+              err instanceof Error ? err.message : 'Unable to verify your account profile.',
+            );
+          }
+        });
+    });
+
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!authReady || !firebaseUser || !profileReady) {
+      return;
+    }
+
+    const unsubProfile = subscribeUserProfile(
+      firebaseUser.uid,
+      (profile) => setUserProfile(profile),
+      (err) => {
+        console.error('Profile listener error:', err);
+      },
+    );
+
+    const unsubDownloads = subscribeUserDownloads(
+      firebaseUser.uid,
+      (items) => setCloudDownloads(items),
+      (err) => {
+        console.error('Downloads listener error:', err);
+      },
+    );
+
+    return () => {
+      unsubProfile();
+      unsubDownloads();
+    };
+  }, [authReady, firebaseUser, profileReady]);
+
+  const handleSignInGoogle = async () => {
+    if (authLoading) return;
+    setAuthLoading(true);
+    setAuthError(null);
+    setAuthNotice(null);
+    signingInViaPopupRef.current = true;
+
     try {
-      localStorage.setItem(LOCALE_STORAGE_KEY, next);
-    } catch {
-      // Ignore storage errors
+      const { user, isNewAccount } = await signInWithGoogleAccount();
+      setFirebaseUser(user);
+      setProfileReady(true);
+
+      if (isNewAccount) {
+        setAuthNotice(COPY.accountCreatedWelcome);
+      } else {
+        const label = user.displayName || user.email || 'Google Account';
+        setAuthNotice(`${COPY.signedInWelcome} ${label}`);
+      }
+    } catch (err) {
+      const code = (err as { code?: string })?.code;
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        // User closed popup intentionally
+      } else if (code === 'auth/popup-blocked') {
+        setAuthError(
+          'Sign-in popup was blocked by your browser. Please allow popups and try again.',
+        );
+      } else {
+        setAuthError(
+          err instanceof Error ? err.message : 'Unable to sign in with Google right now.',
+        );
+      }
+    } finally {
+      signingInViaPopupRef.current = false;
+      setAuthLoading(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    setAuthError(null);
+    setAuthNotice(null);
+    try {
+      await signOutAccount();
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Could not sign out.');
     }
   };
 
@@ -87,6 +206,11 @@ export default function App() {
 
   const handleVideoSaved = (record: SavedVideoRecord) => {
     setSavedVideos((prev) => [record, ...prev.filter((item) => item.id !== record.id)]);
+    if (firebaseUser && profileReady) {
+      void syncSavedDownloadToCloud(firebaseUser.uid, record).catch((err) => {
+        console.error('Cloud sync failed:', err);
+      });
+    }
   };
 
   const handleRenameVideo = async (id: string, newTitle: string) => {
@@ -95,11 +219,23 @@ export default function App() {
     );
     setActivePlayerRecord((prev) => (prev && prev.id === id ? { ...prev, title: newTitle } : prev));
     await updateSavedVideoTitle(id, newTitle).catch(() => {});
+
+    if (firebaseUser && profileReady && cloudDownloads.some((item) => item.id === id)) {
+      void renameCloudDownloadTitle(firebaseUser.uid, id, newTitle).catch((err) => {
+        console.error('Cloud rename failed:', err);
+      });
+    }
   };
 
   const handleDeleteVideo = async (id: string) => {
     setSavedVideos((prev) => prev.filter((item) => item.id !== id));
     await deleteSavedVideo(id).catch(() => {});
+
+    if (firebaseUser && profileReady && cloudDownloads.some((item) => item.id === id)) {
+      void deleteCloudDownloadMeta(firebaseUser.uid, id).catch((err) => {
+        console.error('Cloud delete failed:', err);
+      });
+    }
   };
 
   const handleClearAll = async () => {
@@ -119,80 +255,96 @@ export default function App() {
     }, 250);
   };
 
+  const handleRefetchCloudItem = (sourceUrl: string) => {
+    setPendingInspect({ url: sourceUrl, nonce: Date.now() });
+    scrollToSection('downloader');
+  };
+
+  const totalUniqueSavedCount = useMemo(() => {
+    const ids = new Set(savedVideos.map((v) => v.id));
+    for (const item of cloudDownloads) {
+      ids.add(item.id);
+    }
+    return ids.size;
+  }, [savedVideos, cloudDownloads]);
+
   return (
-    <div className="min-h-screen flex flex-col bg-white dark:bg-black text-slate-900 dark:text-neutral-100 transition-colors">
-      <Header
-        savedCount={savedVideos.length}
-        locale={locale}
-        onJumpToDownloader={() => scrollToSection('downloader')}
-        onJumpToGallery={() => scrollToSection('gallery')}
-      />
-
-      <main className="flex-1">
-        <DownloaderWorkspace
-          locale={locale}
-          theme={theme}
-          onChangeTheme={handleChangeTheme}
-          onVideoSaved={handleVideoSaved}
-          onPlaySavedVideo={(record) => setActivePlayerRecord(record)}
-          inputRef={urlInputRef}
-        />
-
-        <VideoGallery
-          locale={locale}
-          videos={savedVideos}
-          isLoading={isLoadingGallery}
-          onPlay={(record) => setActivePlayerRecord(record)}
-          onRename={handleRenameVideo}
-          onDelete={handleDeleteVideo}
-          onClearAll={handleClearAll}
-          onFocusInput={handleFocusInput}
-        />
-      </main>
-
-      <footer className="border-t border-slate-200/80 dark:border-neutral-800 bg-white dark:bg-black transition-colors">
-        <div className="mx-auto flex max-w-[1120px] flex-col sm:flex-row items-center justify-between gap-4 px-6 sm:px-8 py-8 text-xs text-slate-500 dark:text-neutral-400">
-          <div className="inline-flex items-center gap-2 font-medium text-slate-700 dark:text-neutral-200">
-            <BrandLogo size={20} />
-            <span>ClipVault · Video Downloader &amp; Saved Gallery</span>
-          </div>
-
-          <div className="flex items-center gap-4">
-            <div className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-neutral-800 bg-slate-50 dark:bg-neutral-950 p-0.5">
-              <button
-                type="button"
-                onClick={() => handleChangeLocale('en')}
-                className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-                  locale === 'en'
-                    ? 'bg-white dark:bg-neutral-900 text-slate-900 dark:text-white shadow-xs'
-                    : 'text-slate-500 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-white'
-                }`}
-              >
-                English
-              </button>
-              <button
-                type="button"
-                onClick={() => handleChangeLocale('bn')}
-                className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-                  locale === 'bn'
-                    ? 'bg-white dark:bg-neutral-900 text-slate-900 dark:text-white shadow-xs'
-                    : 'text-slate-500 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-white'
-                }`}
-              >
-                বাংলা
-              </button>
-            </div>
-            <span className="hidden sm:inline text-slate-300 dark:text-neutral-800">|</span>
-            <span>Download only content you own or have permission to save.</span>
+    <MotionConfig reducedMotion="user">
+      {!authReady ? (
+        <div className="min-h-screen flex items-center justify-center bg-white dark:bg-black transition-colors">
+          <div className="flex flex-col items-center gap-3">
+            <BrandLogo size={38} />
+            <span className="font-display text-sm font-semibold tracking-tight text-slate-500 dark:text-neutral-400">
+              ClipVault
+            </span>
           </div>
         </div>
-      </footer>
+      ) : !firebaseUser || !profileReady ? (
+        <AuthGate
+          theme={theme}
+          authLoading={authLoading}
+          authError={authError}
+          onChangeTheme={handleChangeTheme}
+          onSignInGoogle={handleSignInGoogle}
+        />
+      ) : (
+        <div className="min-h-screen flex flex-col bg-white dark:bg-black text-slate-900 dark:text-neutral-100 transition-colors">
+          <Header
+            savedCount={totalUniqueSavedCount}
+            theme={theme}
+            user={firebaseUser}
+            profile={userProfile}
+            authReady={authReady}
+            authLoading={authLoading}
+            onChangeTheme={handleChangeTheme}
+            onSignInGoogle={handleSignInGoogle}
+            onSignOut={handleSignOut}
+            onJumpToDownloader={() => scrollToSection('downloader')}
+            onJumpToGallery={() => scrollToSection('gallery')}
+          />
 
-      <VideoPlayerModal
-        record={activePlayerRecord}
-        onClose={() => setActivePlayerRecord(null)}
-        onDelete={handleDeleteVideo}
-      />
-    </div>
+          <main className="flex-1">
+            <DownloaderWorkspace
+              onVideoSaved={handleVideoSaved}
+              onPlaySavedVideo={(record) => setActivePlayerRecord(record)}
+              inputRef={urlInputRef}
+              externalInspectRequest={pendingInspect}
+              authNotice={authNotice}
+              authError={authError}
+              onDismissAuthNotice={() => setAuthNotice(null)}
+              onDismissAuthError={() => setAuthError(null)}
+            />
+
+            <VideoGallery
+              videos={savedVideos}
+              cloudItems={cloudDownloads}
+              isLoading={isLoadingGallery}
+              onPlay={(record) => setActivePlayerRecord(record)}
+              onRename={handleRenameVideo}
+              onDelete={handleDeleteVideo}
+              onClearAll={handleClearAll}
+              onFocusInput={handleFocusInput}
+              onRefetchCloudItem={handleRefetchCloudItem}
+            />
+          </main>
+
+          <footer className="border-t border-slate-200/80 dark:border-neutral-800 bg-white dark:bg-black transition-colors">
+            <div className="mx-auto flex max-w-[1120px] flex-col sm:flex-row items-center justify-between gap-4 px-6 sm:px-8 py-6 text-xs text-slate-500 dark:text-neutral-400">
+              <div className="inline-flex items-center gap-2 font-medium text-slate-700 dark:text-neutral-200">
+                <BrandLogo size={18} />
+                <span>ClipVault</span>
+              </div>
+              <span>Download only content you own or have permission to save.</span>
+            </div>
+          </footer>
+
+          <VideoPlayerModal
+            record={activePlayerRecord}
+            onClose={() => setActivePlayerRecord(null)}
+            onDelete={handleDeleteVideo}
+          />
+        </div>
+      )}
+    </MotionConfig>
   );
 }

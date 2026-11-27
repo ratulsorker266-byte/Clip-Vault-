@@ -16,6 +16,7 @@ export interface QualityOption {
 }
 
 export interface VideoInspectResult {
+  kind?: 'video' | 'audio' | 'pdf';
   sourceUrl: string;
   title: string;
   author: string;
@@ -55,6 +56,30 @@ export interface SavedVideoRecord {
   durationSeconds: number | null;
   thumbnailDataUrl: string | null;
   blob: Blob;
+  filename: string;
+  downloadedAt: number;
+}
+
+export interface UserProfileRecord {
+  uid: string;
+  email: string;
+  displayName: string;
+  photoURL?: string;
+  totalDownloads: number;
+}
+
+export interface CloudDownloadMeta {
+  id: string;
+  uid: string;
+  title: string;
+  author: string;
+  platform: string;
+  sourceUrl: string;
+  qualityLabel: string;
+  resolution: string;
+  format: string;
+  fileSize: number;
+  durationSeconds?: number;
   filename: string;
   downloadedAt: number;
 }

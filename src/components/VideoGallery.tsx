@@ -1,35 +1,92 @@
 import { useMemo, useState } from 'react';
-import { Check, Download, Film, Music, Pencil, Play, Search, Trash2, X } from 'lucide-react';
+import { motion } from 'motion/react';
+import {
+  Check,
+  Cloud,
+  Download,
+  Film,
+  Music,
+  Pencil,
+  Play,
+  RefreshCw,
+  Search,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { formatBytes, formatDuration, formatSavedDate } from '../lib/formatters';
 import { triggerBrowserFileDownload } from '../lib/galleryDb';
-import { COPY, type AppLocale } from '../lib/i18n';
-import type { SavedVideoRecord } from '../types/video';
+import { COPY } from '../lib/i18n';
+import type { CloudDownloadMeta, SavedVideoRecord } from '../types/video';
 
 interface VideoGalleryProps {
-  locale: AppLocale;
   videos: SavedVideoRecord[];
+  cloudItems?: CloudDownloadMeta[];
   isLoading: boolean;
   onPlay: (record: SavedVideoRecord) => void;
   onRename: (id: string, newTitle: string) => void;
   onDelete: (id: string) => void;
   onClearAll: () => void;
   onFocusInput: () => void;
+  onRefetchCloudItem?: (sourceUrl: string) => void;
 }
 
 type FilterType = 'all' | 'hd' | 'sd' | 'audio';
 type SortType = 'newest' | 'largest' | 'title';
 
+type GalleryEntry =
+  | {
+      kind: 'local';
+      id: string;
+      title: string;
+      platform: string;
+      qualityLabel: string;
+      resolution: string;
+      format: string;
+      fileSize: number;
+      downloadedAt: number;
+      durationSeconds: number | null;
+      isAudio: boolean;
+      isHd: boolean;
+      isSd: boolean;
+      local: SavedVideoRecord;
+    }
+  | {
+      kind: 'cloud';
+      id: string;
+      title: string;
+      platform: string;
+      qualityLabel: string;
+      resolution: string;
+      format: string;
+      fileSize: number;
+      downloadedAt: number;
+      durationSeconds: number | null;
+      isAudio: boolean;
+      isHd: boolean;
+      isSd: boolean;
+      cloud: CloudDownloadMeta;
+    };
+
+function parseHeightFromResolution(resolution: string, format: string): number {
+  if (format.toUpperCase() === 'MP3' || resolution.toLowerCase() === 'audio') return 0;
+  const match = resolution.match(/(\d{3,4})p/i);
+  if (match) return Number.parseInt(match[1], 10);
+  if (resolution.toUpperCase().includes('4K')) return 2160;
+  return 720;
+}
+
 export function VideoGallery({
-  locale,
   videos,
+  cloudItems = [],
   isLoading,
   onPlay,
   onRename,
   onDelete,
   onClearAll,
   onFocusInput,
+  onRefetchCloudItem,
 }: VideoGalleryProps) {
-  const t = COPY[locale];
+  const t = COPY;
 
   const [searchQuery, setSearchQuery] = useState('');
   const [filter, setFilter] = useState<FilterType>('all');
@@ -38,27 +95,75 @@ export function VideoGallery({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState('');
 
-  const totalStorageBytes = useMemo(
+  const allEntries = useMemo<GalleryEntry[]>(() => {
+    const localIds = new Set(videos.map((v) => v.id));
+
+    const localEntries: GalleryEntry[] = videos.map((v) => {
+      const isAudio = v.height === 0 || v.mimeType.startsWith('audio/');
+      return {
+        kind: 'local',
+        id: v.id,
+        title: v.title,
+        platform: v.platform,
+        qualityLabel: v.qualityLabel,
+        resolution: v.resolution,
+        format: v.format,
+        fileSize: v.fileSize,
+        downloadedAt: v.downloadedAt,
+        durationSeconds: v.durationSeconds,
+        isAudio,
+        isHd: !isAudio && v.height >= 720,
+        isSd: !isAudio && v.height > 0 && v.height < 720,
+        local: v,
+      };
+    });
+
+    const cloudOnlyEntries: GalleryEntry[] = cloudItems
+      .filter((c) => !localIds.has(c.id))
+      .map((c) => {
+        const inferredHeight = parseHeightFromResolution(c.resolution, c.format);
+        const isAudio = inferredHeight === 0;
+        return {
+          kind: 'cloud',
+          id: c.id,
+          title: c.title,
+          platform: c.platform,
+          qualityLabel: c.qualityLabel,
+          resolution: c.resolution,
+          format: c.format,
+          fileSize: c.fileSize,
+          downloadedAt: c.downloadedAt,
+          durationSeconds: typeof c.durationSeconds === 'number' ? c.durationSeconds : null,
+          isAudio,
+          isHd: !isAudio && inferredHeight >= 720,
+          isSd: !isAudio && inferredHeight > 0 && inferredHeight < 720,
+          cloud: c,
+        };
+      });
+
+    return [...localEntries, ...cloudOnlyEntries];
+  }, [videos, cloudItems]);
+
+  const totalLocalStorageBytes = useMemo(
     () => videos.reduce((acc, item) => acc + (item.fileSize || 0), 0),
     [videos],
   );
 
-  const filteredVideos = useMemo(() => {
+  const filteredEntries = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    const list = videos
-      .filter((item) => {
-        if (filter === 'audio') return item.height === 0 || item.mimeType.startsWith('audio/');
-        if (filter === 'hd') return item.height >= 720 && item.mimeType.startsWith('video/');
-        if (filter === 'sd')
-          return item.height > 0 && item.height < 720 && item.mimeType.startsWith('video/');
+    const list = allEntries
+      .filter((entry) => {
+        if (filter === 'audio') return entry.isAudio;
+        if (filter === 'hd') return entry.isHd;
+        if (filter === 'sd') return entry.isSd;
         return true;
       })
-      .filter((item) => {
+      .filter((entry) => {
         if (!q) return true;
         return (
-          item.title.toLowerCase().includes(q) ||
-          item.platform.toLowerCase().includes(q) ||
-          item.qualityLabel.toLowerCase().includes(q)
+          entry.title.toLowerCase().includes(q) ||
+          entry.platform.toLowerCase().includes(q) ||
+          entry.qualityLabel.toLowerCase().includes(q)
         );
       });
 
@@ -67,11 +172,11 @@ export function VideoGallery({
       if (sortBy === 'title') return a.title.localeCompare(b.title);
       return b.downloadedAt - a.downloadedAt;
     });
-  }, [videos, filter, searchQuery, sortBy]);
+  }, [allEntries, filter, searchQuery, sortBy]);
 
-  const startEditing = (video: SavedVideoRecord) => {
-    setEditingId(video.id);
-    setEditingTitle(video.title);
+  const startEditing = (id: string, title: string) => {
+    setEditingId(id);
+    setEditingTitle(title);
   };
 
   const commitRename = (id: string) => {
@@ -85,25 +190,20 @@ export function VideoGallery({
   return (
     <section
       id="gallery"
-      className="border-t border-slate-200/80 dark:border-neutral-800 bg-slate-50/70 dark:bg-black py-16 sm:py-20 transition-colors"
+      className="border-t border-slate-200/80 dark:border-neutral-800 bg-slate-50/60 dark:bg-black py-16 sm:py-20 transition-colors"
     >
       <div className="mx-auto max-w-[1120px] px-6 sm:px-8">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-          <div>
-            <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
-              {t.galleryTitle}
-            </h2>
-            <p className="mt-1.5 text-sm text-slate-600 dark:text-neutral-400">
-              {t.gallerySubtitle}
-            </p>
-          </div>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
+            {t.galleryTitle}
+          </h2>
 
           <div className="flex items-center gap-3 text-xs text-slate-500 dark:text-neutral-400 font-mono tabular-nums">
             <span>
-              {videos.length} {videos.length === 1 ? 'file' : 'files'}
+              {allEntries.length} {allEntries.length === 1 ? 'file' : 'files'}
             </span>
             <span aria-hidden="true">·</span>
-            <span>{formatBytes(totalStorageBytes)}</span>
+            <span>{formatBytes(totalLocalStorageBytes)}</span>
             {videos.length > 0 && (
               <>
                 <span aria-hidden="true">·</span>
@@ -142,9 +242,9 @@ export function VideoGallery({
         </div>
 
         {/* Minimal Toolbar */}
-        {videos.length > 0 && (
-          <div className="mt-8 flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div className="inline-flex items-center gap-1 rounded-xl bg-slate-200/70 dark:bg-neutral-900 p-1 self-start">
+        {allEntries.length > 0 && (
+          <div className="mt-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="inline-flex items-center gap-1 rounded-xl border border-slate-200/70 dark:border-neutral-800 bg-slate-200/60 dark:bg-neutral-950 p-1 self-start">
               {(
                 [
                   { id: 'all', label: t.filterAll },
@@ -152,24 +252,34 @@ export function VideoGallery({
                   { id: 'sd', label: t.filterSd },
                   { id: 'audio', label: t.filterAudio },
                 ] as const
-              ).map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setFilter(tab.id)}
-                  className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                    filter === tab.id
-                      ? 'bg-white dark:bg-neutral-800 text-slate-900 dark:text-white shadow-xs'
-                      : 'text-slate-600 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-white'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
+              ).map((tab) => {
+                const active = filter === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setFilter(tab.id)}
+                    className={`relative rounded-lg px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                      active
+                        ? 'text-slate-900 dark:text-white'
+                        : 'text-slate-600 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="gallery-filter-pill"
+                        transition={{ type: 'spring', stiffness: 450, damping: 36 }}
+                        className="absolute inset-0 rounded-lg bg-white dark:bg-neutral-800 shadow-xs"
+                      />
+                    )}
+                    <span className="relative z-10">{tab.label}</span>
+                  </button>
+                );
+              })}
             </div>
 
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full md:w-auto">
-              <div className="relative w-full sm:w-60">
+              <div className="relative w-full sm:w-56">
                 <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400 dark:text-neutral-500" />
                 <input
                   type="search"
@@ -197,7 +307,7 @@ export function VideoGallery({
 
         {/* Content */}
         {isLoading ? (
-          <div className="mt-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">
+          <div className="mt-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">
             {[1, 2, 3].map((n) => (
               <div
                 key={n}
@@ -209,27 +319,27 @@ export function VideoGallery({
               </div>
             ))}
           </div>
-        ) : videos.length === 0 ? (
-          <div className="mt-10 flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 dark:border-neutral-800 bg-white dark:bg-neutral-950 px-6 py-20 text-center">
-            <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-slate-200 dark:border-neutral-800 bg-slate-50 dark:bg-neutral-900 text-slate-500 dark:text-neutral-400">
+        ) : allEntries.length === 0 ? (
+          <div className="mt-8 flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 dark:border-neutral-800 bg-white dark:bg-neutral-950 px-6 py-16 text-center">
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 dark:border-neutral-800 bg-slate-50 dark:bg-neutral-900 text-slate-500 dark:text-neutral-400">
               <Film className="h-5 w-5" />
             </div>
             <h3 className="mt-4 font-display text-lg font-semibold text-slate-900 dark:text-white">
               {t.emptyTitle}
             </h3>
-            <p className="mt-2 max-w-md text-sm text-slate-500 dark:text-neutral-400 leading-relaxed">
+            <p className="mt-1.5 max-w-sm text-sm text-slate-500 dark:text-neutral-400">
               {t.emptyDesc}
             </p>
             <button
               type="button"
               onClick={onFocusInput}
-              className="mt-6 rounded-xl bg-slate-900 dark:bg-sky-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-slate-800 dark:hover:bg-sky-500 transition-colors"
+              className="mt-5 rounded-xl bg-slate-900 dark:bg-sky-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-slate-800 dark:hover:bg-sky-500 transition-colors"
             >
               {t.emptyCta}
             </button>
           </div>
-        ) : filteredVideos.length === 0 ? (
-          <div className="mt-10 rounded-2xl border border-slate-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 px-6 py-14 text-center">
+        ) : filteredEntries.length === 0 ? (
+          <div className="mt-8 rounded-2xl border border-slate-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 px-6 py-12 text-center">
             <p className="text-sm font-medium text-slate-700 dark:text-neutral-300">{t.noMatch}</p>
             <button
               type="button"
@@ -244,14 +354,87 @@ export function VideoGallery({
           </div>
         ) : (
           <div className="mt-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">
-            {filteredVideos.map((video) => {
-              const isAudio = video.height === 0 || video.mimeType.startsWith('audio/');
-              const isEditing = editingId === video.id;
+            {filteredEntries.map((entry, idx) => {
+              const isEditing = editingId === entry.id;
 
+              if (entry.kind === 'cloud') {
+                const cloud = entry.cloud;
+                return (
+                  <motion.article
+                    key={cloud.id}
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.25, delay: Math.min(idx * 0.04, 0.24) }}
+                    className="group relative flex flex-col overflow-hidden rounded-2xl border border-slate-200/90 dark:border-neutral-800/90 bg-white dark:bg-[#070709] shadow-[0_2px_6px_rgba(15,23,42,0.04)] dark:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)] transition-all duration-200 hover:-translate-y-0.5 hover:border-sky-500/40 dark:hover:border-sky-500/40 hover:shadow-[0_18px_40px_-14px_rgba(15,23,42,0.12)] dark:hover:shadow-[0_20px_50px_-18px_rgba(14,165,233,0.18)]"
+                  >
+                    <div className="relative aspect-video w-full overflow-hidden bg-gradient-to-br from-slate-900 via-slate-950 to-sky-950/60 dark:from-neutral-950 dark:via-black dark:to-sky-950/30">
+                      <div className="flex h-full w-full flex-col items-center justify-center text-neutral-300 px-4 text-center">
+                        <Cloud className="h-8 w-8 text-sky-400/90" />
+                        <span className="mt-2 text-xs font-medium text-neutral-300 line-clamp-1">
+                          {cloud.platform}
+                        </span>
+                      </div>
+                      <div className="absolute right-3 bottom-3 left-3 flex items-center justify-between text-xs font-medium text-white/90">
+                        <span className="font-mono">
+                          {cloud.resolution} · {cloud.format}
+                        </span>
+                        {entry.durationSeconds !== null && (
+                          <span className="font-mono tabular-nums">
+                            {formatDuration(entry.durationSeconds)}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-1 flex-col justify-between p-5">
+                      <div>
+                        <div className="text-[11px] font-semibold tracking-wide text-sky-600 dark:text-sky-400">
+                          {t.cloudOnlyBadge}
+                        </div>
+                        <h3 className="mt-1 font-display text-base font-semibold text-slate-900 dark:text-neutral-100 line-clamp-2 leading-snug">
+                          {cloud.title}
+                        </h3>
+                        <div className="mt-2 flex flex-wrap items-center gap-x-2 text-xs text-slate-500 dark:text-neutral-400">
+                          <span>{cloud.platform}</span>
+                          <span aria-hidden="true">·</span>
+                          <span className="font-mono tabular-nums">{formatBytes(cloud.fileSize)}</span>
+                          <span aria-hidden="true">·</span>
+                          <span>{formatSavedDate(cloud.downloadedAt)}</span>
+                        </div>
+                      </div>
+
+                      <div className="mt-5 flex items-center justify-between gap-2 border-t border-slate-100 dark:border-neutral-800 pt-4">
+                        <button
+                          type="button"
+                          onClick={() => onRefetchCloudItem?.(cloud.sourceUrl)}
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-sky-500 transition-colors whitespace-nowrap shrink-0"
+                        >
+                          <RefreshCw className="h-3.5 w-3.5" />
+                          <span>{t.refetchBtn}</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => onDelete(cloud.id)}
+                          aria-label={`Delete ${cloud.title}`}
+                          className="inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 p-2 text-slate-500 dark:text-neutral-400 hover:border-red-200 dark:hover:border-red-900 hover:bg-red-50 dark:hover:bg-red-950/60 hover:text-red-600 dark:hover:text-red-400 transition-colors"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  </motion.article>
+                );
+              }
+
+              const video = entry.local;
               return (
-                <article
+                <motion.article
                   key={video.id}
-                  className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 transition-colors hover:border-slate-300 dark:hover:border-neutral-700"
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.25, delay: Math.min(idx * 0.04, 0.24) }}
+                  className="group relative flex flex-col overflow-hidden rounded-2xl border border-slate-200/90 dark:border-neutral-800/90 bg-white dark:bg-[#070709] shadow-[0_2px_6px_rgba(15,23,42,0.04)] dark:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)] transition-all duration-200 hover:-translate-y-0.5 hover:border-sky-500/40 dark:hover:border-sky-500/40 hover:shadow-[0_18px_40px_-14px_rgba(15,23,42,0.12)] dark:hover:shadow-[0_20px_50px_-18px_rgba(14,165,233,0.18)]"
                 >
                   <button
                     type="button"
@@ -263,11 +446,11 @@ export function VideoGallery({
                         src={video.thumbnailDataUrl}
                         alt={video.title}
                         referrerPolicy="no-referrer"
-                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                       />
                     ) : (
                       <div className="flex h-full w-full flex-col items-center justify-center bg-neutral-950 text-neutral-300">
-                        {isAudio ? (
+                        {entry.isAudio ? (
                           <Music className="h-8 w-8 text-sky-400" />
                         ) : (
                           <Film className="h-8 w-8 text-neutral-500" />
@@ -275,10 +458,10 @@ export function VideoGallery({
                       </div>
                     )}
 
-                    <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent" />
+                    <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
 
                     <div className="absolute inset-0 flex items-center justify-center">
-                      <span className="flex h-11 w-11 items-center justify-center rounded-full bg-white/95 text-slate-900 shadow-sm transition-transform duration-200 group-hover:scale-105">
+                      <span className="flex h-11 w-11 items-center justify-center rounded-full bg-white/95 backdrop-blur-md text-slate-950 shadow-lg ring-1 ring-black/5 transition-transform duration-200 group-hover:scale-110">
                         <Play className="ml-0.5 h-5 w-5 fill-current" />
                       </span>
                     </div>
@@ -338,7 +521,7 @@ export function VideoGallery({
                           </h3>
                           <button
                             type="button"
-                            onClick={() => startEditing(video)}
+                            onClick={() => startEditing(video.id, video.title)}
                             title={t.renameTitle}
                             aria-label={t.renameTitle}
                             className="rounded-md p-1 text-slate-400 dark:text-neutral-500 hover:bg-slate-100 dark:hover:bg-neutral-900 hover:text-slate-700 dark:hover:text-neutral-200 transition-colors shrink-0"
@@ -387,7 +570,7 @@ export function VideoGallery({
                       </div>
                     </div>
                   </div>
-                </article>
+                </motion.article>
               );
             })}
           </div>

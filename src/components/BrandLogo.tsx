@@ -6,8 +6,10 @@ interface BrandLogoProps {
 
 export function BrandLogo({ size = 30 }: BrandLogoProps) {
   const uid = useId();
-  const bgId = `clipvault-bg-${uid}`;
-  const fgId = `clipvault-fg-${uid}`;
+  const baseId = `cv-base-${uid}`;
+  const rimId = `cv-rim-${uid}`;
+  const arcId = `cv-arc-${uid}`;
+  const chevronId = `cv-chevron-${uid}`;
 
   return (
     <svg
@@ -19,35 +21,59 @@ export function BrandLogo({ size = 30 }: BrandLogoProps) {
       className="shrink-0"
     >
       <defs>
-        <linearGradient id={bgId} x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#0EA5E9" />
-          <stop offset="100%" stopColor="#0369A1" />
+        <linearGradient id={baseId} x1="8" y1="4" x2="56" y2="60" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#182235" />
+          <stop offset="55%" stopColor="#0B1120" />
+          <stop offset="100%" stopColor="#030712" />
         </linearGradient>
-        <linearGradient id={fgId} x1="20" y1="16" x2="46" y2="48" gradientUnits="userSpaceOnUse">
+        <linearGradient id={rimId} x1="8" y1="4" x2="56" y2="60" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.28" />
+          <stop offset="50%" stopColor="#38BDF8" stopOpacity="0.16" />
+          <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0.06" />
+        </linearGradient>
+        <linearGradient id={arcId} x1="16" y1="13" x2="48" y2="39" gradientUnits="userSpaceOnUse">
           <stop offset="0%" stopColor="#FFFFFF" />
-          <stop offset="100%" stopColor="#E0F2FE" />
+          <stop offset="100%" stopColor="#CBD5E1" />
+        </linearGradient>
+        <linearGradient id={chevronId} x1="18" y1="39" x2="46" y2="52" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#38BDF8" />
+          <stop offset="55%" stopColor="#0EA5E9" />
+          <stop offset="100%" stopColor="#0284C7" />
         </linearGradient>
       </defs>
-      <rect x="4" y="4" width="56" height="56" rx="15" fill={`url(#${bgId})`} />
+
+      {/* Machined obsidian squircle housing */}
+      <rect x="4" y="4" width="56" height="56" rx="16" fill={`url(#${baseId})`} />
       <rect
-        x="5"
-        y="5"
-        width="54"
-        height="54"
-        rx="14"
+        x="4.75"
+        y="4.75"
+        width="54.5"
+        height="54.5"
+        rx="15.25"
+        stroke={`url(#${rimId})`}
+        strokeWidth="1.5"
+      />
+
+      {/* 240° Vault Aperture Ring */}
+      <path
+        d="M18.14 37 A16 16 0 1 1 45.86 37 L41.09 34.25 A10.5 10.5 0 1 0 22.91 34.25 Z"
+        fill={`url(#${arcId})`}
+      />
+
+      {/* Centered Media Play Core */}
+      <path
+        d="M29.4 24.4 L37.4 29 L29.4 33.6 Z"
+        fill="#FFFFFF"
         stroke="#FFFFFF"
-        strokeOpacity="0.22"
-        strokeWidth="2"
+        strokeWidth="1.4"
+        strokeLinejoin="round"
       />
+
+      {/* Luminous Capture V-Chevron */}
       <path
-        d="M23 18.5C23 17.3954 23.8954 16.5 25 16.5H39C40.1046 16.5 41 17.3954 41 18.5V30.5H46.2C47.5629 30.5 48.2156 32.1743 47.2131 33.0966L33.3547 45.8464C32.5912 46.5488 31.4088 46.5488 30.6453 45.8464L16.7869 33.0966C15.7844 32.1743 16.4371 30.5 17.8 30.5H23V18.5Z"
-        fill={`url(#${fgId})`}
+        d="M20.8 39.2 L32 46.1 L43.2 39.2 L45.7 43.2 L33.1 50.95 C32.42 51.37 31.58 51.37 30.9 50.95 L18.3 43.2 Z"
+        fill={`url(#${chevronId})`}
       />
-      <path
-        d="M29 22.5L36.5 26.8301C37.1667 27.215 37.1667 28.1773 36.5 28.5622L29 32.8923C28.3333 33.2772 27.5 32.7961 27.5 32.0263V23.366C27.5 22.5962 28.3333 22.1151 29 22.5Z"
-        fill="#0369A1"
-      />
-      <rect x="18" y="49" width="28" height="3.5" rx="1.75" fill="#FFFFFF" fillOpacity="0.92" />
     </svg>
   );
 }

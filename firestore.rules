@@ -1,0 +1,164 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'totalDownloads', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'photoURL', 'totalDownloads', 'createdAt', 'updatedAt'])
+        && data.uid is string
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.uid.size() >= 1
+        && data.uid.size() <= 128
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 320
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 120
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 1024))
+        && data.totalDownloads is int
+        && data.totalDownloads >= 0
+        && data.totalDownloads <= 1000000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDownloadMeta(data, userId, downloadId) {
+      return data.keys().hasAll([
+          'id',
+          'uid',
+          'title',
+          'author',
+          'platform',
+          'sourceUrl',
+          'qualityLabel',
+          'resolution',
+          'format',
+          'fileSize',
+          'filename',
+          'downloadedAt',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'uid',
+          'title',
+          'author',
+          'platform',
+          'sourceUrl',
+          'qualityLabel',
+          'resolution',
+          'format',
+          'fileSize',
+          'durationSeconds',
+          'filename',
+          'downloadedAt',
+          'createdAt'
+        ])
+        && data.id is string
+        && data.id == downloadId
+        && data.id.size() >= 1
+        && data.id.size() <= 128
+        && data.uid is string
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.uid.size() >= 1
+        && data.uid.size() <= 128
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 200
+        && data.author is string
+        && data.author.size() >= 1
+        && data.author.size() <= 120
+        && data.platform is string
+        && data.platform.size() >= 1
+        && data.platform.size() <= 80
+        && data.sourceUrl is string
+        && data.sourceUrl.size() >= 8
+        && data.sourceUrl.size() <= 2048
+        && data.qualityLabel is string
+        && data.qualityLabel.size() >= 1
+        && data.qualityLabel.size() <= 80
+        && data.resolution is string
+        && data.resolution.size() >= 1
+        && data.resolution.size() <= 40
+        && data.format is string
+        && data.format.size() >= 1
+        && data.format.size() <= 16
+        && data.fileSize is int
+        && data.fileSize >= 0
+        && data.fileSize <= 21474836480
+        && (!('durationSeconds' in data) || (data.durationSeconds is int && data.durationSeconds >= 0 && data.durationSeconds <= 864000))
+        && data.filename is string
+        && data.filename.size() >= 1
+        && data.filename.size() <= 200
+        && data.downloadedAt is int
+        && data.downloadedAt > 0
+        && data.createdAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().totalDownloads == 0;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'email', 'totalDownloads', 'updatedAt']);
+      allow delete: if false;
+
+      match /downloads/{downloadId} {
+        allow get: if isValidId(userId) && isValidId(downloadId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.uid == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(downloadId)
+          && isOwner(userId)
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && isValidDownloadMeta(incoming(), userId, downloadId)
+          && incoming().createdAt == request.time;
+        allow update: if isValidId(userId)
+          && isValidId(downloadId)
+          && isOwner(userId)
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && isValidDownloadMeta(incoming(), userId, downloadId)
+          && incoming().id == existing().id
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title']);
+        allow delete: if isValidId(userId) && isValidId(downloadId) && isOwner(userId);
+      }
+    }
+  }
+}
