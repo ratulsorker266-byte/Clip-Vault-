@@ -240,6 +240,14 @@ export async function syncSavedDownloadToCloud(
       payload.durationSeconds = Math.min(864000, Math.round(record.durationSeconds));
     }
 
+    if (typeof record.isFavorite === 'boolean') {
+      payload.isFavorite = record.isFavorite;
+    }
+
+    if (typeof record.folder === 'string' && record.folder.trim()) {
+      payload.folder = record.folder.trim().slice(0, 40);
+    }
+
     if (!existingSnap.exists()) {
       await setDoc(downloadRef, payload);
       await updateDoc(doc(db, 'users', uid), {
@@ -262,6 +270,28 @@ export async function renameCloudDownloadTitle(
     await updateDoc(doc(db, 'users', uid, 'downloads', downloadId), {
       title: safeText(newTitle, 'Saved Video', 200),
     });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+export async function updateCloudDownloadOrganization(
+  uid: string,
+  downloadId: string,
+  patch: { isFavorite?: boolean; folder?: string },
+): Promise<void> {
+  const path = `users/${uid}/downloads/${downloadId}`;
+  const updates: Record<string, unknown> = {};
+  if (typeof patch.isFavorite === 'boolean') {
+    updates.isFavorite = patch.isFavorite;
+  }
+  if (patch.folder !== undefined) {
+    updates.folder = patch.folder.trim().slice(0, 40);
+  }
+  if (Object.keys(updates).length === 0) return;
+
+  try {
+    await updateDoc(doc(db, 'users', uid, 'downloads', downloadId), updates);
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, path);
   }

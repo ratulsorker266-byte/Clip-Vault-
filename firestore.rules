@@ -77,6 +77,8 @@ service cloud.firestore {
           'durationSeconds',
           'filename',
           'downloadedAt',
+          'isFavorite',
+          'folder',
           'createdAt'
         ])
         && data.id is string
@@ -118,6 +120,8 @@ service cloud.firestore {
         && data.filename.size() <= 200
         && data.downloadedAt is int
         && data.downloadedAt > 0
+        && (!('isFavorite' in data) || data.isFavorite is bool)
+        && (!('folder' in data) || (data.folder is string && data.folder.size() <= 40))
         && data.createdAt is timestamp;
     }
 
@@ -156,7 +160,7 @@ service cloud.firestore {
           && incoming().id == existing().id
           && incoming().uid == existing().uid
           && incoming().createdAt == existing().createdAt
-          && incoming().diff(existing()).affectedKeys().hasOnly(['title']);
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'isFavorite', 'folder']);
         allow delete: if isValidId(userId) && isValidId(downloadId) && isOwner(userId);
       }
     }

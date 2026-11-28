@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ChevronDown, LogOut, Moon, ShieldCheck, Sun } from 'lucide-react';
+import { ChevronDown, LogOut, Moon, Search, ShieldCheck, Sun } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import { COPY } from '../lib/i18n';
 import type { UserProfileRecord } from '../types/video';
@@ -19,6 +19,7 @@ interface HeaderProps {
   onSignOut: () => void;
   onJumpToDownloader: () => void;
   onJumpToGallery: () => void;
+  onOpenCommandPalette?: () => void;
 }
 
 export function Header({
@@ -33,6 +34,7 @@ export function Header({
   onSignOut,
   onJumpToDownloader,
   onJumpToGallery,
+  onOpenCommandPalette,
 }: HeaderProps) {
   const t = COPY;
   const [menuOpen, setMenuOpen] = useState(false);
@@ -106,6 +108,21 @@ export function Header({
         </nav>
 
         <div className="flex items-center gap-2 shrink-0" ref={menuRef}>
+          {user && onOpenCommandPalette && (
+            <button
+              type="button"
+              onClick={onOpenCommandPalette}
+              title="Quick Search (Ctrl+K / ⌘K)"
+              aria-label="Open Quick Command Palette"
+              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-zinc-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 px-2.5 text-xs font-medium text-zinc-600 dark:text-neutral-300 hover:bg-zinc-50 dark:hover:bg-neutral-900 hover:text-zinc-950 dark:hover:text-white transition-colors shrink-0"
+            >
+              <Search className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">{t.commandSearchHint}</span>
+              <span className="hidden md:inline font-mono text-[10px] text-zinc-400 dark:text-neutral-500">
+                ⌘K
+              </span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => onChangeTheme(theme === 'dark' ? 'light' : 'dark')}

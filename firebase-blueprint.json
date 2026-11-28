@@ -93,6 +93,13 @@
         "downloadedAt": {
           "type": "integer"
         },
+        "isFavorite": {
+          "type": "boolean"
+        },
+        "folder": {
+          "type": "string",
+          "maxLength": 40
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"

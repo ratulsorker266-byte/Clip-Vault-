@@ -60,6 +60,27 @@ export interface QualityOption {
   durationSeconds?: number | null;
 }
 
+export interface SubtitleTrack {
+  lang: string;
+  label: string;
+  url: string;
+  ext: string;
+}
+
+export interface PlaylistEntry {
+  title: string;
+  url: string;
+  durationSeconds: number | null;
+}
+
+export interface ScannedPageAsset {
+  id: string;
+  title: string;
+  kind: 'video' | 'audio' | 'pdf';
+  ext: string;
+  url: string;
+}
+
 export interface VideoInspectResult {
   kind?: 'video' | 'audio' | 'pdf';
   sourceUrl: string;
@@ -70,6 +91,7 @@ export interface VideoInspectResult {
   thumbnailUrl: string | null;
   previewVideoUrl: string | null;
   qualities: QualityOption[];
+  subtitles?: SubtitleTrack[];
 }
 
 export interface DownloadJobState {
@@ -270,6 +292,8 @@ function getMimeType(ext: string): string {
       return 'audio/wav';
     case 'pdf':
       return 'application/pdf';
+    case 'gif':
+      return 'image/gif';
     default:
       return 'video/mp4';
   }
@@ -515,6 +539,23 @@ function buildDirectAndTranscodeQualities(params: {
       durationSeconds,
     });
   }
+
+  options.push({
+    id: 'ffmpeg-gif',
+    label: 'Animated GIF (Max 15s)',
+    resolution: '480p GIF',
+    height: 480,
+    ext: 'gif',
+    formatSelector: 'ffmpeg-gif',
+    filesizeBytes: null,
+    hasVideo: true,
+    hasAudio: false,
+    fps: 12,
+    strategy: 'ffmpeg',
+    directUrl: mediaUrl,
+    targetHeight: 480,
+    durationSeconds,
+  });
 
   return options;
 }
@@ -829,6 +870,57 @@ interface YtDlpInfo {
   filesize?: number;
   filesize_approx?: number;
   ext?: string;
+  url?: string;
+  webpage_url_basename?: string;
+  subtitles?: Record<string, Array<{ ext?: string; url?: string; name?: string }>>;
+  automatic_captions?: Record<string, Array<{ ext?: string; url?: string; name?: string }>>;
+}
+
+function extractSubtitleTracks(info: YtDlpInfo): SubtitleTrack[] {
+  const tracks: SubtitleTrack[] = [];
+  const seenLangs = new Set<string>();
+  const preferredLangs = ['en', 'en-US', 'en-GB', 'bn', 'hi', 'es', 'fr', 'de', 'ar', 'pt', 'ja', 'ko'];
+
+  const collectFromMap = (
+    map: Record<string, Array<{ ext?: string; url?: string; name?: string }>> | undefined,
+    isAuto: boolean,
+  ) => {
+    if (!map || typeof map !== 'object') return;
+    const keys = Object.keys(map);
+    keys.sort((a, b) => {
+      const ia = preferredLangs.findIndex((p) => a.toLowerCase().startsWith(p.toLowerCase()));
+      const ib = preferredLangs.findIndex((p) => b.toLowerCase().startsWith(p.toLowerCase()));
+      const ra = ia === -1 ? 999 : ia;
+      const rb = ib === -1 ? 999 : ib;
+      return ra - rb;
+    });
+
+    for (const lang of keys) {
+      if (tracks.length >= 8) break;
+      const baseLang = lang.split('-')[0].toLowerCase();
+      if (seenLangs.has(lang) || (isAuto && seenLangs.has(baseLang))) continue;
+
+      const entries = Array.isArray(map[lang]) ? map[lang] : [];
+      const chosen =
+        entries.find((e) => e.ext === 'srt' && e.url?.startsWith('http')) ||
+        entries.find((e) => e.ext === 'vtt' && e.url?.startsWith('http'));
+      if (!chosen?.url) continue;
+
+      seenLangs.add(lang);
+      seenLangs.add(baseLang);
+      const rawName = chosen.name?.trim() || lang.toUpperCase();
+      tracks.push({
+        lang,
+        label: isAuto ? `${rawName} (Auto)` : rawName,
+        url: chosen.url,
+        ext: chosen.ext || 'vtt',
+      });
+    }
+  };
+
+  collectFromMap(info.subtitles, false);
+  collectFromMap(info.automatic_captions, true);
+  return tracks;
 }
 
 function buildQualityOptionsFromYtDlp(info: YtDlpInfo): QualityOption[] {
@@ -954,6 +1046,20 @@ function buildQualityOptionsFromYtDlp(info: YtDlpInfo): QualityOption[] {
     strategy: 'ytdlp',
   });
 
+  options.push({
+    id: 'clip-gif',
+    label: 'Animated GIF (Max 15s)',
+    resolution: '480p GIF',
+    height: 480,
+    ext: 'gif',
+    formatSelector: 'bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]/best[height<=720]/best',
+    filesizeBytes: null,
+    hasVideo: true,
+    hasAudio: false,
+    fps: 12,
+    strategy: 'ytdlp',
+  });
+
   return options;
 }
 
@@ -1002,6 +1108,7 @@ async function runYtDlpInspect(parsedUrl: URL, timeoutMs = 15000): Promise<Video
       ? parsedJson.entries[0]
       : parsedJson;
   const qualities = buildQualityOptionsFromYtDlp(info);
+  const subtitles = extractSubtitleTracks(info);
 
   let safeThumb: string | null = null;
   if (info.thumbnail) {
@@ -1022,7 +1129,293 @@ async function runYtDlpInspect(parsedUrl: URL, timeoutMs = 15000): Promise<Video
     thumbnailUrl: safeThumb,
     previewVideoUrl: null,
     qualities,
+    ...(subtitles.length > 0 ? { subtitles } : {}),
   };
+}
+
+export async function inspectPlaylistUrl(rawUrl: string): Promise<{
+  title: string;
+  entries: PlaylistEntry[];
+}> {
+  const parsedUrl = await validateExternalUrl(rawUrl);
+  const normalizedUrl = normalizeShareUrl(parsedUrl);
+  const ytDlpBin = await ensureYtDlp();
+
+  let stdout = '';
+  try {
+    const result = await execFileAsync(
+      ytDlpBin,
+      [
+        ...getYtDlpBaseArgs(),
+        '--flat-playlist',
+        '--dump-single-json',
+        '--playlist-end',
+        '15',
+        '--no-warnings',
+        '--skip-download',
+        '--socket-timeout',
+        '9',
+        '--no-check-certificates',
+        '--',
+        normalizedUrl.toString(),
+      ],
+      {
+        timeout: 18000,
+        maxBuffer: 10 * 1024 * 1024,
+      },
+    );
+    stdout = result.stdout;
+  } catch (err) {
+    const rawText = extractYtDlpErrorText(err);
+    if (rawText.includes('does not exist') || rawText.includes('Private') || rawText.includes('unavailable')) {
+      throw new Error('This playlist is private or does not exist.');
+    }
+    throw new Error('Could not load playlist entries. Please check the link and try again.');
+  }
+
+  const parsedJson = JSON.parse(stdout) as {
+    title?: string;
+    entries?: Array<{
+      id?: string;
+      title?: string;
+      url?: string;
+      webpage_url?: string;
+      duration?: number;
+      ie_key?: string;
+    }>;
+  };
+
+  const rawEntries = Array.isArray(parsedJson.entries) ? parsedJson.entries : [];
+  const entries: PlaylistEntry[] = [];
+
+  for (const item of rawEntries.slice(0, 15)) {
+    let entryUrl = item.webpage_url || item.url || '';
+    if (!entryUrl && item.id && normalizedUrl.hostname.includes('youtube')) {
+      entryUrl = `https://www.youtube.com/watch?v=${item.id}`;
+    } else if (entryUrl && !entryUrl.startsWith('http') && normalizedUrl.hostname.includes('youtube')) {
+      entryUrl = `https://www.youtube.com/watch?v=${entryUrl}`;
+    }
+    if (!entryUrl.startsWith('http')) continue;
+    try {
+      await validateExternalUrl(entryUrl);
+      entries.push({
+        title: item.title?.trim() || `Video ${entries.length + 1}`,
+        url: entryUrl,
+        durationSeconds: typeof item.duration === 'number' && item.duration > 0 ? Math.round(item.duration) : null,
+      });
+    } catch {
+      // Skip invalid entries
+    }
+  }
+
+  if (entries.length === 0) {
+    throw new Error('Could not find playable videos in this playlist link.');
+  }
+
+  return {
+    title: parsedJson.title?.trim() || 'Playlist',
+    entries,
+  };
+}
+
+export async function scanPageMedia(rawUrl: string): Promise<{
+  pageTitle: string;
+  assets: ScannedPageAsset[];
+}> {
+  const originalUrl = await validateExternalUrl(rawUrl);
+  const normalizedUrl = normalizeShareUrl(originalUrl);
+  await validateExternalUrl(normalizedUrl.toString());
+
+  const probe = await probeDirectOrHtml(originalUrl, normalizedUrl, 7000);
+  if (probe.directResult) {
+    const q = probe.directResult.qualities[0];
+    return {
+      pageTitle: probe.directResult.title,
+      assets: [
+        {
+          id: crypto.randomUUID(),
+          title: probe.directResult.title,
+          kind: probe.directResult.kind || 'video',
+          ext: q?.ext || 'mp4',
+          url: q?.directUrl || probe.directResult.sourceUrl,
+        },
+      ],
+    };
+  }
+
+  let html = probe.prefetchedHtml;
+  const finalPageUrl = new URL(probe.finalUrl || normalizedUrl.toString());
+  if (!html) {
+    const res = await fetchWithBrowserHeaders(finalPageUrl.toString(), 7000, {
+      Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+    });
+    const ct = (res.headers.get('content-type') || '').toLowerCase();
+    if (!res.ok || (!ct.includes('text/html') && !ct.includes('xhtml'))) {
+      void res.body?.cancel();
+      throw new Error('Could not read webpage content to scan for media.');
+    }
+    html = (await res.text()).slice(0, 1_500_000);
+  }
+
+  const $ = cheerio.load(html);
+  const pageTitle =
+    $('meta[property="og:title"]').attr('content')?.trim() ||
+    $('title').text().trim() ||
+    finalPageUrl.hostname;
+
+  const rawCandidates: Array<{ url: string; title?: string; kindHint?: 'video' | 'audio' | 'pdf' }> = [];
+
+  for (const sel of [
+    'meta[property="og:video:secure_url"]',
+    'meta[property="og:video:url"]',
+    'meta[property="og:video"]',
+    'meta[name="twitter:player:stream"]',
+    'meta[itemprop="contentUrl"]',
+  ]) {
+    const val = $(sel).attr('content')?.trim();
+    if (val) rawCandidates.push({ url: val, title: pageTitle, kindHint: 'video' });
+  }
+
+  const citationPdf = $('meta[name="citation_pdf_url"]').attr('content')?.trim();
+  if (citationPdf) {
+    rawCandidates.push({ url: citationPdf, title: `${pageTitle} (PDF)`, kindHint: 'pdf' });
+  }
+
+  $('video, audio').each((idx, el) => {
+    const isAudio = el.tagName === 'audio';
+    const label = $(el).attr('title')?.trim() || $(el).attr('aria-label')?.trim() || `${pageTitle} #${idx + 1}`;
+    for (const attr of ['src', 'data-src', 'data-video', 'data-hls', 'data-mp4', 'data-file']) {
+      const val = $(el).attr(attr)?.trim();
+      if (val) rawCandidates.push({ url: val, title: label, kindHint: isAudio ? 'audio' : 'video' });
+    }
+    $(el)
+      .find('source')
+      .each((__, sEl) => {
+        for (const attr of ['src', 'data-src', 'data-video', 'data-hls', 'data-mp4']) {
+          const val = $(sEl).attr(attr)?.trim();
+          if (val) rawCandidates.push({ url: val, title: label, kindHint: isAudio ? 'audio' : 'video' });
+        }
+      });
+  });
+
+  $('a[href], embed[src], object[data], iframe[src]').each((_, el) => {
+    const raw =
+      $(el).attr('href')?.trim() ||
+      $(el).attr('src')?.trim() ||
+      $(el).attr('data')?.trim();
+    if (!raw || raw.startsWith('#') || raw.startsWith('javascript:') || raw.startsWith('mailto:')) {
+      return;
+    }
+    const text = $(el).text().replace(/\s+/g, ' ').trim();
+    const lower = raw.toLowerCase();
+
+    if (/\.pdf(?:$|\?|#)/i.test(lower) || (el.tagName === 'a' && /\bdownload pdf\b|\bview pdf\b/i.test(text.toLowerCase()))) {
+      rawCandidates.push({ url: raw, title: text || undefined, kindHint: 'pdf' });
+      return;
+    }
+    if (/\.(?:mp4|webm|m3u8|mov|m4v)(?:$|\?|#)/i.test(lower)) {
+      rawCandidates.push({ url: raw, title: text || undefined, kindHint: 'video' });
+      return;
+    }
+    if (/\.(?:mp3|m4a|wav|ogg|aac)(?:$|\?|#)/i.test(lower)) {
+      rawCandidates.push({ url: raw, title: text || undefined, kindHint: 'audio' });
+      return;
+    }
+    if (
+      el.tagName === 'iframe' &&
+      !isLikelyAdIframe(raw) &&
+      /(?:youtube\.com\/embed|player\.vimeo\.com|dailymotion\.com\/embed|loom\.com\/embed|streamable\.com|twitch\.tv)/i.test(
+        lower,
+      )
+    ) {
+      rawCandidates.push({ url: raw, title: $(el).attr('title')?.trim() || pageTitle, kindHint: 'video' });
+    }
+  });
+
+  $('script[type="application/ld+json"]').each((_, el) => {
+    const rawJson = $(el).html()?.trim();
+    if (!rawJson) return;
+    try {
+      const parsed = JSON.parse(rawJson) as unknown;
+      const walk = (node: unknown, depth = 0) => {
+        if (!node || depth > 5) return;
+        if (Array.isArray(node)) {
+          for (const item of node) walk(item, depth + 1);
+          return;
+        }
+        if (typeof node !== 'object') return;
+        const obj = node as Record<string, unknown>;
+        const nodeName = typeof obj.name === 'string' ? obj.name.trim() : undefined;
+        for (const key of ['contentUrl', 'embedUrl', 'encodingUrl']) {
+          const val = obj[key];
+          if (typeof val === 'string' && val.startsWith('http')) {
+            rawCandidates.push({ url: val, title: nodeName || pageTitle, kindHint: 'video' });
+          }
+        }
+        for (const val of Object.values(obj)) {
+          if (val && typeof val === 'object') walk(val, depth + 1);
+        }
+      };
+      walk(parsed);
+    } catch {
+      // Ignore malformed JSON-LD blocks
+    }
+  });
+
+  const unescapedHtml = unescapeJsonString(html);
+  const inlineMedia = unescapedHtml.match(
+    /https?:\/\/[^"'\s<>\\]+\.(?:mp4|webm|m3u8|mov|mp3|m4a|pdf)(?:\?[^"'\s<>\\]*)?/gi,
+  );
+  if (inlineMedia) {
+    for (const m of inlineMedia.slice(0, 20)) {
+      rawCandidates.push({ url: m });
+    }
+  }
+
+  const assets: ScannedPageAsset[] = [];
+  const seenUrls = new Set<string>();
+
+  for (const item of rawCandidates) {
+    if (assets.length >= 25) break;
+    try {
+      const cleaned = item.url.trim();
+      if (!cleaned || cleaned.startsWith('blob:') || cleaned.startsWith('data:')) continue;
+      const absUrl = normalizeShareUrl(new URL(cleaned, finalPageUrl)).toString();
+      if (seenUrls.has(absUrl)) continue;
+      await validateExternalUrl(absUrl);
+
+      const urlObj = new URL(absUrl);
+      const extFromPath = getExtFromPath(urlObj.pathname);
+      const kind: 'video' | 'audio' | 'pdf' =
+        item.kindHint ||
+        (extFromPath === 'pdf'
+          ? 'pdf'
+          : DIRECT_AUDIO_EXTS.has(extFromPath)
+            ? 'audio'
+            : 'video');
+      const ext =
+        extFromPath ||
+        (kind === 'pdf' ? 'pdf' : kind === 'audio' ? 'mp3' : 'mp4');
+
+      const rawName = decodeURIComponent(urlObj.pathname.split('/').pop() || '')
+        .replace(/\.[a-z0-9]{2,5}$/i, '')
+        .replace(/[_-]+/g, ' ')
+        .trim();
+
+      seenUrls.add(absUrl);
+      assets.push({
+        id: crypto.randomUUID(),
+        title: (item.title && item.title.length >= 2 ? item.title : rawName || pageTitle).slice(0, 120),
+        kind,
+        ext: ext === 'm3u8' ? 'mp4' : ext,
+        url: absUrl,
+      });
+    } catch {
+      // Skip invalid or unsafe URLs
+    }
+  }
+
+  return { pageTitle, assets };
 }
 
 async function extractFromHtml(
@@ -2143,6 +2536,21 @@ export async function inspectVideoUrl(rawUrl: string): Promise<VideoInspectResul
             directUrl: normalizedUrl.toString(),
             durationSeconds: null,
           },
+          {
+            id: 'universal-gif',
+            label: 'Animated GIF (Max 15s)',
+            resolution: '480p GIF',
+            height: 480,
+            ext: 'gif',
+            formatSelector: 'bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]/best[height<=720]/best',
+            filesizeBytes: null,
+            hasVideo: true,
+            hasAudio: false,
+            fps: 12,
+            strategy: 'ytdlp',
+            directUrl: normalizedUrl.toString(),
+            durationSeconds: null,
+          },
         ],
       };
     }
@@ -2222,6 +2630,21 @@ export async function inspectVideoUrl(rawUrl: string): Promise<VideoInspectResul
         directUrl: normalizedUrl.toString(),
         durationSeconds: null,
       },
+      {
+        id: 'universal-gif',
+        label: 'Animated GIF (Max 15s)',
+        resolution: '480p GIF',
+        height: 480,
+        ext: 'gif',
+        formatSelector: 'bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]/best[height<=720]/best',
+        filesizeBytes: null,
+        hasVideo: true,
+        hasAudio: false,
+        fps: 12,
+        strategy: 'ytdlp',
+        directUrl: normalizedUrl.toString(),
+        durationSeconds: null,
+      },
     ],
   };
 }
@@ -2251,16 +2674,35 @@ export async function createDownloadJob(params: {
   directUrl?: string;
   targetHeight?: number;
   durationSeconds?: number | null;
+  trimStartSeconds?: number | null;
+  trimEndSeconds?: number | null;
 }): Promise<DownloadJobState> {
   const targetUrl = params.directUrl || params.url;
   const parsedUrl = normalizeShareUrl(await validateExternalUrl(targetUrl));
   await validateExternalUrl(parsedUrl.toString());
 
+  const trimStart =
+    typeof params.trimStartSeconds === 'number' && Number.isFinite(params.trimStartSeconds) && params.trimStartSeconds >= 0
+      ? Math.round(params.trimStartSeconds)
+      : null;
+  const trimEnd =
+    typeof params.trimEndSeconds === 'number' && Number.isFinite(params.trimEndSeconds) && params.trimEndSeconds > 0
+      ? Math.round(params.trimEndSeconds)
+      : null;
+
+  if (trimStart !== null && trimEnd !== null && trimEnd <= trimStart) {
+    throw new Error('Trim end time must be after start time.');
+  }
+
+  const isTrimmed = (trimStart !== null && trimStart > 0) || trimEnd !== null;
+  const isPdf = params.ext.toLowerCase() === 'pdf';
+
   const jobId = crypto.randomUUID();
   const jobDir = path.join(DOWNLOAD_ROOT, jobId);
   await fsp.mkdir(jobDir, { recursive: true });
 
-  const safeFilename = sanitizeFilename(params.title || 'clipvault-video', params.ext || 'mp4');
+  const baseTitle = isTrimmed && !isPdf ? `${params.title || 'clipvault-video'} (clip)` : params.title || 'clipvault-video';
+  const safeFilename = sanitizeFilename(baseTitle, params.ext || 'mp4');
   const mimeType = getMimeType(params.ext || 'mp4');
 
   const job: InternalJob = {
@@ -2286,7 +2728,17 @@ export async function createDownloadJob(params: {
   jobs.set(jobId, job);
   scheduleJobCleanup(job, 15 * 60 * 1000);
 
-  if (params.strategy === 'direct') {
+  if (params.strategy === 'direct' && isTrimmed && !isPdf) {
+    void runFfmpegTranscodeJob(job, parsedUrl.toString(), {
+      ext: params.ext || 'mp4',
+      targetHeight: params.targetHeight,
+      durationSeconds: params.durationSeconds ?? null,
+      safeFilename,
+      trimStartSeconds: trimStart,
+      trimEndSeconds: trimEnd,
+      keepOriginalScale: true,
+    });
+  } else if (params.strategy === 'direct') {
     void runDirectDownloadJob(job, parsedUrl.toString(), safeFilename, params.url);
   } else if (params.strategy === 'ffmpeg') {
     void runFfmpegTranscodeJob(job, parsedUrl.toString(), {
@@ -2294,9 +2746,19 @@ export async function createDownloadJob(params: {
       targetHeight: params.targetHeight,
       durationSeconds: params.durationSeconds ?? null,
       safeFilename,
+      trimStartSeconds: trimStart,
+      trimEndSeconds: trimEnd,
     });
   } else {
-    void runYtDlpDownloadJob(job, parsedUrl.toString(), params.formatSelector, params.ext || 'mp4', safeFilename);
+    void runYtDlpDownloadJob(
+      job,
+      parsedUrl.toString(),
+      params.formatSelector,
+      params.ext || 'mp4',
+      safeFilename,
+      trimStart,
+      trimEnd,
+    );
   }
 
   return toPublicJobState(job);
@@ -2322,6 +2784,18 @@ async function runDirectDownloadJob(
         Referer: `${origin}/`,
       },
     });
+
+    if (res.status === 401 || res.status === 403) {
+      void res.body?.cancel();
+      res = await safeFetch(targetUrl, {
+        signal: abortController.signal,
+        headers: {
+          'User-Agent': BROWSER_USER_AGENT,
+          Accept: '*/*',
+          'Accept-Language': 'en-US,en;q=0.9',
+        },
+      });
+    }
 
     if (res.status === 401 || res.status === 403) {
       void res.body?.cancel();
@@ -2433,6 +2907,9 @@ async function runFfmpegTranscodeJob(
     targetHeight?: number;
     durationSeconds: number | null;
     safeFilename: string;
+    trimStartSeconds?: number | null;
+    trimEndSeconds?: number | null;
+    keepOriginalScale?: boolean;
   },
 ): Promise<void> {
   try {
@@ -2441,7 +2918,23 @@ async function runFfmpegTranscodeJob(
       throw new Error('Invalid destination path');
     }
 
+    const trimStart =
+      typeof options.trimStartSeconds === 'number' && options.trimStartSeconds >= 0
+        ? options.trimStartSeconds
+        : null;
+    const trimEnd =
+      typeof options.trimEndSeconds === 'number' && options.trimEndSeconds > 0
+        ? options.trimEndSeconds
+        : null;
+    const clipDurationSeconds =
+      trimEnd !== null
+        ? Math.max(1, trimEnd - (trimStart ?? 0))
+        : trimStart !== null && options.durationSeconds
+          ? Math.max(1, options.durationSeconds - trimStart)
+          : options.durationSeconds;
+
     const isAudioOnly = options.ext.toLowerCase() === 'mp3';
+    const isGif = options.ext.toLowerCase() === 'gif';
     const args: string[] = [
       '-y',
       '-hide_banner',
@@ -2452,17 +2945,47 @@ async function runFfmpegTranscodeJob(
     ];
 
     if (sourceUrl.startsWith('http://') || sourceUrl.startsWith('https://')) {
-      args.push('-user_agent', BROWSER_USER_AGENT);
+      const sourceOrigin = new URL(sourceUrl).origin;
+      args.push(
+        '-reconnect',
+        '1',
+        '-reconnect_streamed',
+        '1',
+        '-reconnect_delay_max',
+        '5',
+        '-user_agent',
+        BROWSER_USER_AGENT,
+        '-headers',
+        `Referer: ${sourceOrigin}/\r\n`,
+      );
+    }
+    if (trimStart !== null && trimStart > 0) {
+      args.push('-ss', String(trimStart));
     }
     args.push('-i', sourceUrl);
+    if (trimEnd !== null) {
+      const segDuration = Math.max(1, trimEnd - (trimStart ?? 0));
+      args.push('-t', String(isGif ? Math.min(15, segDuration) : segDuration));
+    } else if (isGif) {
+      args.push('-t', '15');
+    }
 
     if (isAudioOnly) {
       args.push('-vn', '-c:a', 'libmp3lame', '-q:a', '2', destPath);
-    } else {
-      const targetH = options.targetHeight || 720;
+    } else if (isGif) {
       args.push(
         '-vf',
-        `scale='if(gt(ih,iw),${targetH},-2)':'if(gt(ih,iw),-2,${targetH})'`,
+        "fps=12,scale='min(480,iw)':-2:flags=lanczos,split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse",
+        '-loop',
+        '0',
+        destPath,
+      );
+    } else {
+      if (!options.keepOriginalScale) {
+        const targetH = options.targetHeight || 720;
+        args.push('-vf', `scale='if(gt(ih,iw),${targetH},-2)':'if(gt(ih,iw),-2,${targetH})'`);
+      }
+      args.push(
         '-c:v',
         'libx264',
         '-pix_fmt',
@@ -2484,9 +3007,15 @@ async function runFfmpegTranscodeJob(
     const child = spawn('ffmpeg', args, { stdio: ['ignore', 'pipe', 'pipe'] });
     job.childProcess = child;
     job.status = 'downloading';
-    job.speedText = isAudioOnly ? 'Extracting MP3' : `Encoding ${options.targetHeight || 720}p`;
+    job.speedText = isAudioOnly
+      ? 'Extracting MP3'
+      : isGif
+        ? 'Creating GIF'
+        : options.keepOriginalScale
+          ? 'Clipping video'
+          : `Encoding ${options.targetHeight || 720}p`;
 
-    const durationUs = options.durationSeconds ? options.durationSeconds * 1_000_000 : null;
+    const durationUs = clipDurationSeconds ? clipDurationSeconds * 1_000_000 : null;
     let stdoutBuf = '';
     let stderrLog = '';
 
@@ -2564,6 +3093,8 @@ async function runYtDlpDownloadJob(
   formatSelector: string,
   ext: string,
   safeFilename: string,
+  trimStartSeconds?: number | null,
+  trimEndSeconds?: number | null,
 ): Promise<void> {
   try {
     const ytDlpBin = await ensureYtDlp();
@@ -2587,6 +3118,15 @@ async function runYtDlpDownloadJob(
       '-o',
       outputTemplate,
     ];
+
+    const hasTrim =
+      (typeof trimStartSeconds === 'number' && trimStartSeconds > 0) ||
+      (typeof trimEndSeconds === 'number' && trimEndSeconds > 0);
+    if (hasTrim) {
+      const startSec = typeof trimStartSeconds === 'number' && trimStartSeconds >= 0 ? trimStartSeconds : 0;
+      const endSecStr = typeof trimEndSeconds === 'number' && trimEndSeconds > startSec ? String(trimEndSeconds) : 'inf';
+      args.push('--download-sections', `*${startSec}-${endSecStr}`, '--force-keyframes-at-cuts');
+    }
 
     if (isAudioOnly) {
       args.push('-f', formatSelector || 'bestaudio/best', '-x', '--audio-format', 'mp3', '--audio-quality', '0');
@@ -2688,13 +3228,48 @@ async function runYtDlpDownloadJob(
       throw new Error('Invalid output path');
     }
 
-    const actualExt = getExtFromPath(mediaFile) || ext;
-    const stat = await fsp.stat(resolvedFile);
+    let finalFile = resolvedFile;
+    let actualExt = getExtFromPath(mediaFile) || ext;
+
+    if (ext.toLowerCase() === 'gif' && actualExt !== 'gif') {
+      job.status = 'merging';
+      job.progress = 96;
+      job.speedText = 'Creating GIF';
+      const gifPath = path.join(job.jobDir, 'output.gif');
+      const gifDuration =
+        typeof trimEndSeconds === 'number' && trimEndSeconds > 0
+          ? Math.min(15, Math.max(1, trimEndSeconds - (trimStartSeconds ?? 0)))
+          : 15;
+      await execFileAsync(
+        'ffmpeg',
+        [
+          '-y',
+          '-hide_banner',
+          '-loglevel',
+          'error',
+          '-i',
+          resolvedFile,
+          '-t',
+          String(gifDuration),
+          '-vf',
+          "fps=12,scale='min(480,iw)':-2:flags=lanczos,split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse",
+          '-loop',
+          '0',
+          gifPath,
+        ],
+        { timeout: 60000 },
+      );
+      await fsp.rm(resolvedFile, { force: true }).catch(() => {});
+      finalFile = gifPath;
+      actualExt = 'gif';
+    }
+
+    const stat = await fsp.stat(finalFile);
     if (!stat.isFile() || stat.size <= 0) {
       throw new Error('Downloaded video file was empty.');
     }
 
-    job.outputFilePath = resolvedFile;
+    job.outputFilePath = finalFile;
     job.filename = sanitizeFilename(safeFilename.replace(/\.[^.]+$/, ''), actualExt);
     job.mimeType = getMimeType(actualExt);
     job.fileSize = stat.size;
@@ -2771,3 +3346,114 @@ export function schedulePostDeliveryCleanup(jobId: string): void {
     scheduleJobCleanup(job, 2 * 60 * 1000);
   }
 }
+
+export type LocalConvertMode = 'mp3' | 'gif' | '480p' | '360p' | 'clip' | 'mute';
+
+export async function convertLocalMediaFile(params: {
+  inputPath: string;
+  jobDir: string;
+  mode: LocalConvertMode;
+  title: string;
+  startSeconds: number | null;
+  endSeconds: number | null;
+}): Promise<{ outputPath: string; filename: string; mimeType: string; ext: string }> {
+  const { inputPath, jobDir, mode, title, startSeconds, endSeconds } = params;
+  if (!isPathInsideDir(inputPath, jobDir)) {
+    throw new Error('Invalid input path.');
+  }
+
+  const hasStart = typeof startSeconds === 'number' && Number.isFinite(startSeconds) && startSeconds >= 0;
+  const hasEnd = typeof endSeconds === 'number' && Number.isFinite(endSeconds) && endSeconds > 0;
+  if (hasStart && hasEnd && endSeconds! <= startSeconds!) {
+    throw new Error('End time must be after start time.');
+  }
+
+  const outExt = mode === 'mp3' ? 'mp3' : mode === 'gif' ? 'gif' : 'mp4';
+  const suffix =
+    mode === 'mp3'
+      ? 'audio'
+      : mode === 'gif'
+        ? 'clip'
+        : mode === 'clip'
+          ? 'clip'
+          : mode === 'mute'
+            ? 'muted'
+            : mode;
+  const filename = sanitizeFilename(`${title || 'clipvault-media'}-${suffix}`, outExt);
+  const outputPath = path.join(jobDir, filename);
+  if (!isPathInsideDir(outputPath, jobDir)) {
+    throw new Error('Invalid output path.');
+  }
+
+  const args: string[] = ['-y', '-hide_banner', '-loglevel', 'error'];
+  if (hasStart && startSeconds! > 0) {
+    args.push('-ss', String(startSeconds));
+  }
+  args.push('-i', inputPath);
+
+  if (hasEnd) {
+    const segLen = Math.max(0.5, endSeconds! - (hasStart ? startSeconds! : 0));
+    args.push('-t', String(mode === 'gif' ? Math.min(15, segLen) : segLen));
+  } else if (mode === 'gif') {
+    args.push('-t', '15');
+  }
+
+  if (mode === 'mp3') {
+    args.push('-vn', '-c:a', 'libmp3lame', '-q:a', '2', outputPath);
+  } else if (mode === 'gif') {
+    args.push(
+      '-vf',
+      "fps=12,scale='min(480,iw)':-2:flags=lanczos,split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse",
+      '-loop',
+      '0',
+      outputPath,
+    );
+  } else if (mode === 'mute') {
+    args.push('-c:v', 'copy', '-an', '-movflags', '+faststart', outputPath);
+  } else {
+    if (mode === '480p' || mode === '360p') {
+      const targetH = mode === '480p' ? 480 : 360;
+      args.push('-vf', `scale='if(gt(ih,iw),${targetH},-2)':'if(gt(ih,iw),-2,${targetH})'`);
+    }
+    args.push(
+      '-c:v',
+      'libx264',
+      '-pix_fmt',
+      'yuv420p',
+      '-preset',
+      'veryfast',
+      '-crf',
+      mode === '360p' ? '25' : '23',
+      '-c:a',
+      'aac',
+      '-b:a',
+      '128k',
+      '-movflags',
+      '+faststart',
+      outputPath,
+    );
+  }
+
+  try {
+    await execFileAsync('ffmpeg', args, { timeout: 120_000, maxBuffer: 4 * 1024 * 1024 });
+  } catch (err) {
+    const errText = extractYtDlpErrorText(err);
+    if (mode === 'mp3' && errText.toLowerCase().includes('does not contain any stream')) {
+      throw new Error('This file does not contain an audio track to extract.');
+    }
+    throw new Error(errText.split('\n').pop() || 'FFmpeg conversion failed.');
+  }
+
+  const stat = await fsp.stat(outputPath);
+  if (!stat.isFile() || stat.size <= 0) {
+    throw new Error('Converted file was empty.');
+  }
+
+  return {
+    outputPath,
+    filename,
+    mimeType: getMimeType(outExt),
+    ext: outExt,
+  };
+}
+

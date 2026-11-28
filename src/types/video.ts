@@ -15,6 +15,19 @@ export interface QualityOption {
   durationSeconds?: number | null;
 }
 
+export interface SubtitleTrack {
+  lang: string;
+  label: string;
+  url: string;
+  ext: string;
+}
+
+export interface PlaylistEntry {
+  title: string;
+  url: string;
+  durationSeconds: number | null;
+}
+
 export interface VideoInspectResult {
   kind?: 'video' | 'audio' | 'pdf';
   sourceUrl: string;
@@ -25,6 +38,7 @@ export interface VideoInspectResult {
   thumbnailUrl: string | null;
   previewVideoUrl: string | null;
   qualities: QualityOption[];
+  subtitles?: SubtitleTrack[];
 }
 
 export interface DownloadJobState {
@@ -58,6 +72,8 @@ export interface SavedVideoRecord {
   blob: Blob;
   filename: string;
   downloadedAt: number;
+  isFavorite?: boolean;
+  folder?: string;
 }
 
 export interface UserProfileRecord {
@@ -82,4 +98,30 @@ export interface CloudDownloadMeta {
   durationSeconds?: number;
   filename: string;
   downloadedAt: number;
+  isFavorite?: boolean;
+  folder?: string;
+}
+
+export interface BatchQueueItem {
+  id: string;
+  url: string;
+  title: string;
+  status: 'queued' | 'inspecting' | 'downloading' | 'ready' | 'error';
+  progress: number;
+  resolution?: string;
+  error?: string;
+}
+
+export interface ScannedPageAsset {
+  id: string;
+  title: string;
+  kind: 'video' | 'audio' | 'pdf';
+  ext: string;
+  url: string;
+}
+
+export interface RecentInspectItem {
+  url: string;
+  title: string;
+  platform: string;
 }

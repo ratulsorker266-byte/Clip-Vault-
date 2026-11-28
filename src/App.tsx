@@ -3,6 +3,7 @@ import { onAuthStateChanged, type User } from 'firebase/auth';
 import { MotionConfig } from 'motion/react';
 import { AuthGate } from './components/AuthGate';
 import { BrandLogo } from './components/BrandLogo';
+import { CommandPalette } from './components/CommandPalette';
 import { DownloaderWorkspace } from './components/DownloaderWorkspace';
 import { Header } from './components/Header';
 import { VideoGallery } from './components/VideoGallery';
@@ -17,12 +18,16 @@ import {
   subscribeUserDownloads,
   subscribeUserProfile,
   syncSavedDownloadToCloud,
+  updateCloudDownloadOrganization,
 } from './lib/firebase';
 import {
   clearAllSavedVideos,
   deleteSavedVideo,
   getAllSavedVideos,
   requestPersistentStorage,
+  saveVideoToGallery,
+  triggerBrowserFileDownload,
+  updateSavedVideoOrganization,
   updateSavedVideoTitle,
 } from './lib/galleryDb';
 import { COPY } from './lib/i18n';
@@ -80,6 +85,7 @@ export default function App() {
   const [authError, setAuthError] = useState<string | null>(null);
   const [unauthorizedDomain, setUnauthorizedDomain] = useState<string | null>(null);
   const [pendingInspect, setPendingInspect] = useState<{ url: string; nonce: number } | null>(null);
+  const [commandOpen, setCommandOpen] = useState(false);
 
   const urlInputRef = useRef<HTMLInputElement | null>(null);
   const signingInViaPopupRef = useRef(false);
@@ -88,6 +94,18 @@ export default function App() {
   useLayoutEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark');
   }, [theme]);
+
+  useEffect(() => {
+    if (!firebaseUser) return;
+    const handleGlobalCmdK = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCommandOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', handleGlobalCmdK);
+    return () => window.removeEventListener('keydown', handleGlobalCmdK);
+  }, [firebaseUser]);
 
   useEffect(() => {
     let active = true;
@@ -316,9 +334,131 @@ export default function App() {
     }
   };
 
+  const handleToggleFavorite = async (id: string, nextValue: boolean) => {
+    setSavedVideos((prev) =>
+      prev.map((item) => (item.id === id ? { ...item, isFavorite: nextValue } : item)),
+    );
+    setCloudDownloads((prev) =>
+      prev.map((item) => (item.id === id ? { ...item, isFavorite: nextValue } : item)),
+    );
+    await updateSavedVideoOrganization(id, { isFavorite: nextValue }).catch(() => {});
+
+    if (firebaseUser && profileReady && cloudDownloads.some((item) => item.id === id)) {
+      void updateCloudDownloadOrganization(firebaseUser.uid, id, { isFavorite: nextValue }).catch(
+        (err) => {
+          console.error('Cloud favorite sync failed:', err);
+        },
+      );
+    }
+  };
+
+  const handleSetFolder = async (id: string, rawFolder: string) => {
+    const cleanFolder = rawFolder.trim().slice(0, 40);
+    setSavedVideos((prev) =>
+      prev.map((item) =>
+        item.id === id
+          ? { ...item, folder: cleanFolder || undefined }
+          : item,
+      ),
+    );
+    setCloudDownloads((prev) =>
+      prev.map((item) =>
+        item.id === id
+          ? { ...item, folder: cleanFolder || undefined }
+          : item,
+      ),
+    );
+    await updateSavedVideoOrganization(id, { folder: cleanFolder }).catch(() => {});
+
+    if (firebaseUser && profileReady && cloudDownloads.some((item) => item.id === id)) {
+      void updateCloudDownloadOrganization(firebaseUser.uid, id, { folder: cleanFolder }).catch(
+        (err) => {
+          console.error('Cloud folder sync failed:', err);
+        },
+      );
+    }
+  };
+
   const handleClearAll = async () => {
     setSavedVideos([]);
     await clearAllSavedVideos().catch(() => {});
+  };
+
+  const handleBulkDelete = async (ids: string[]) => {
+    if (ids.length === 0) return;
+    const idSet = new Set(ids);
+    setSavedVideos((prev) => prev.filter((item) => !idSet.has(item.id)));
+    await Promise.all(ids.map((id) => deleteSavedVideo(id).catch(() => {})));
+
+    if (firebaseUser && profileReady) {
+      const cloudIds = new Set(cloudDownloads.map((item) => item.id));
+      for (const id of ids) {
+        if (cloudIds.has(id)) {
+          void deleteCloudDownloadMeta(firebaseUser.uid, id).catch((err) => {
+            console.error('Cloud bulk delete failed:', err);
+          });
+        }
+      }
+    }
+  };
+
+  const handleBulkToggleFavorite = async (ids: string[], nextValue: boolean) => {
+    if (ids.length === 0) return;
+    const idSet = new Set(ids);
+    setSavedVideos((prev) =>
+      prev.map((item) => (idSet.has(item.id) ? { ...item, isFavorite: nextValue } : item)),
+    );
+    setCloudDownloads((prev) =>
+      prev.map((item) => (idSet.has(item.id) ? { ...item, isFavorite: nextValue } : item)),
+    );
+    await Promise.all(
+      ids.map((id) => updateSavedVideoOrganization(id, { isFavorite: nextValue }).catch(() => {})),
+    );
+
+    if (firebaseUser && profileReady) {
+      const cloudIds = new Set(cloudDownloads.map((item) => item.id));
+      for (const id of ids) {
+        if (cloudIds.has(id)) {
+          void updateCloudDownloadOrganization(firebaseUser.uid, id, {
+            isFavorite: nextValue,
+          }).catch((err) => {
+            console.error('Cloud bulk favorite sync failed:', err);
+          });
+        }
+      }
+    }
+  };
+
+  const handleBulkSetFolder = async (ids: string[], rawFolder: string) => {
+    if (ids.length === 0) return;
+    const cleanFolder = rawFolder.trim().slice(0, 40);
+    const idSet = new Set(ids);
+    setSavedVideos((prev) =>
+      prev.map((item) =>
+        idSet.has(item.id) ? { ...item, folder: cleanFolder || undefined } : item,
+      ),
+    );
+    setCloudDownloads((prev) =>
+      prev.map((item) =>
+        idSet.has(item.id) ? { ...item, folder: cleanFolder || undefined } : item,
+      ),
+    );
+    await Promise.all(
+      ids.map((id) => updateSavedVideoOrganization(id, { folder: cleanFolder }).catch(() => {})),
+    );
+
+    if (firebaseUser && profileReady) {
+      const cloudIds = new Set(cloudDownloads.map((item) => item.id));
+      for (const id of ids) {
+        if (cloudIds.has(id)) {
+          void updateCloudDownloadOrganization(firebaseUser.uid, id, {
+            folder: cleanFolder,
+          }).catch((err) => {
+            console.error('Cloud bulk folder sync failed:', err);
+          });
+        }
+      }
+    }
   };
 
   const scrollToSection = (id: string) => {
@@ -338,6 +478,37 @@ export default function App() {
     scrollToSection('downloader');
   };
 
+  const handleImportRecords = async (records: SavedVideoRecord[]) => {
+    for (const record of records) {
+      try {
+        await saveVideoToGallery(record);
+        handleVideoSaved(record);
+      } catch (err) {
+        console.error('Failed to import local media record:', err);
+      }
+    }
+  };
+
+  const activePlayerIndex = useMemo(() => {
+    if (!activePlayerRecord) return -1;
+    return savedVideos.findIndex((v) => v.id === activePlayerRecord.id);
+  }, [activePlayerRecord, savedVideos]);
+
+  const hasPrevVideo = activePlayerIndex > 0;
+  const hasNextVideo = activePlayerIndex >= 0 && activePlayerIndex < savedVideos.length - 1;
+
+  const handlePlayPrevVideo = () => {
+    if (hasPrevVideo) {
+      setActivePlayerRecord(savedVideos[activePlayerIndex - 1]);
+    }
+  };
+
+  const handlePlayNextVideo = () => {
+    if (hasNextVideo) {
+      setActivePlayerRecord(savedVideos[activePlayerIndex + 1]);
+    }
+  };
+
   const totalUniqueSavedCount = useMemo(() => {
     const ids = new Set(savedVideos.map((v) => v.id));
     for (const item of cloudDownloads) {
@@ -345,6 +516,50 @@ export default function App() {
     }
     return ids.size;
   }, [savedVideos, cloudDownloads]);
+
+  const handleExportBackupJson = () => {
+    const localIds = new Set(savedVideos.map((v) => v.id));
+    const manifest = {
+      exportedAt: new Date().toISOString(),
+      app: 'ClipVault',
+      totalItems: totalUniqueSavedCount,
+      items: [
+        ...savedVideos.map((v) => ({
+          id: v.id,
+          title: v.title,
+          platform: v.platform,
+          sourceUrl: v.sourceUrl,
+          resolution: v.resolution,
+          format: v.format,
+          fileSize: v.fileSize,
+          durationSeconds: v.durationSeconds,
+          folder: v.folder || null,
+          isFavorite: Boolean(v.isFavorite),
+          downloadedAt: v.downloadedAt,
+          storage: 'local+cloud',
+        })),
+        ...cloudDownloads
+          .filter((c) => !localIds.has(c.id))
+          .map((c) => ({
+            id: c.id,
+            title: c.title,
+            platform: c.platform,
+            sourceUrl: c.sourceUrl,
+            resolution: c.resolution,
+            format: c.format,
+            fileSize: c.fileSize,
+            durationSeconds: c.durationSeconds ?? null,
+            folder: c.folder || null,
+            isFavorite: Boolean(c.isFavorite),
+            downloadedAt: c.downloadedAt,
+            storage: 'cloud',
+          })),
+      ],
+    };
+    const jsonBlob = new Blob([JSON.stringify(manifest, null, 2)], { type: 'application/json' });
+    const stamp = new Date().toISOString().slice(0, 10);
+    triggerBrowserFileDownload(jsonBlob, `clipvault-library-backup-${stamp}.json`);
+  };
 
   return (
     <MotionConfig reducedMotion="user">
@@ -380,6 +595,7 @@ export default function App() {
             onSignOut={handleSignOut}
             onJumpToDownloader={() => scrollToSection('downloader')}
             onJumpToGallery={() => scrollToSection('gallery')}
+            onOpenCommandPalette={() => setCommandOpen(true)}
           />
 
           <main className="flex-1">
@@ -400,6 +616,12 @@ export default function App() {
               isLoading={isLoadingGallery}
               onPlay={(record) => setActivePlayerRecord(record)}
               onRename={handleRenameVideo}
+              onToggleFavorite={handleToggleFavorite}
+              onSetFolder={handleSetFolder}
+              onBulkToggleFavorite={handleBulkToggleFavorite}
+              onBulkSetFolder={handleBulkSetFolder}
+              onBulkDelete={handleBulkDelete}
+              onImportRecords={handleImportRecords}
               onDelete={handleDeleteVideo}
               onClearAll={handleClearAll}
               onFocusInput={handleFocusInput}
@@ -419,8 +641,27 @@ export default function App() {
 
           <VideoPlayerModal
             record={activePlayerRecord}
+            hasPrev={hasPrevVideo}
+            hasNext={hasNextVideo}
+            onPrev={handlePlayPrevVideo}
+            onNext={handlePlayNextVideo}
+            onSaveConverted={(rec) => handleImportRecords([rec])}
             onClose={() => setActivePlayerRecord(null)}
             onDelete={handleDeleteVideo}
+          />
+
+          <CommandPalette
+            open={commandOpen}
+            theme={theme}
+            videos={savedVideos}
+            cloudItems={cloudDownloads}
+            onClose={() => setCommandOpen(false)}
+            onPlayVideo={(rec) => setActivePlayerRecord(rec)}
+            onRefetchCloud={handleRefetchCloudItem}
+            onFocusDownloader={handleFocusInput}
+            onJumpToGallery={() => scrollToSection('gallery')}
+            onToggleTheme={() => handleChangeTheme(theme === 'dark' ? 'light' : 'dark')}
+            onExportBackupJson={handleExportBackupJson}
           />
         </div>
       )}

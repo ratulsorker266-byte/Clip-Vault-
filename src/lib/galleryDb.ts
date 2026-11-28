@@ -113,6 +113,43 @@ export async function updateSavedVideoTitle(id: string, newTitle: string): Promi
   });
 }
 
+export async function updateSavedVideoOrganization(
+  id: string,
+  patch: { isFavorite?: boolean; folder?: string },
+): Promise<void> {
+  const db = await openGalleryDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, 'readwrite');
+    const store = tx.objectStore(STORE_NAME);
+    const getReq = store.get(id);
+    getReq.onsuccess = () => {
+      const record = getReq.result as SavedVideoRecord | undefined;
+      if (record) {
+        if (typeof patch.isFavorite === 'boolean') {
+          record.isFavorite = patch.isFavorite;
+        }
+        if (patch.folder !== undefined) {
+          const cleanFolder = patch.folder.trim().slice(0, 40);
+          if (cleanFolder) {
+            record.folder = cleanFolder;
+          } else {
+            delete record.folder;
+          }
+        }
+        store.put(record);
+      }
+    };
+    tx.oncomplete = () => {
+      db.close();
+      resolve();
+    };
+    tx.onerror = () => {
+      db.close();
+      reject(tx.error || new Error('Failed to update video folder or favorite.'));
+    };
+  });
+}
+
 export async function clearAllSavedVideos(): Promise<void> {
   const db = await openGalleryDb();
   return new Promise((resolve, reject) => {
