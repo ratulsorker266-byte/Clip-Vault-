@@ -1501,7 +1501,7 @@ export function DownloaderWorkspace({
                         controls
                         muted
                         playsInline
-                        preload="metadata"
+                        preload="none"
                         poster={proxiedThumb && !thumbnailFailed ? proxiedThumb : undefined}
                         onError={() => setPreviewFailed(true)}
                         className="h-full w-full object-contain bg-black"
